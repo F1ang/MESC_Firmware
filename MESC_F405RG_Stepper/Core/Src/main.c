@@ -127,6 +127,7 @@ static void MX_I2C2_Init(void);
 /**
   * @brief  The application entry point.
   * @retval int
+  * 程序入口，完成外设初始化并进入应用流程。
   */
 int main(void)
 {

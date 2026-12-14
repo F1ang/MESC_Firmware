@@ -35,6 +35,9 @@
 #include "MESCerror.h"
 
 
+/**
+ * @brief 初始化输入控制模块。
+ */
 void MESCinput_Init(MESC_motor_typedef *_motor){
 
 	_motor->input_vars.max_request_Idq.d = 0.0f; //Not supporting d-axis input current for now
@@ -84,6 +87,9 @@ void MESCinput_Init(MESC_motor_typedef *_motor){
 	_motor->input_vars.ADC2_req = 0.0f;
 }
 
+/**
+ * @brief 采集外部控制指令。
+ */
 void MESCinput_Collect(MESC_motor_typedef *_motor){
 //This function should be called from a strong and well defined periodic interrupt or thread.
 //In many applications, this may be safety critical code, since it is the primary source of the signals that can generate torque/power.

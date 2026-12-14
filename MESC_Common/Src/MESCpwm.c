@@ -50,6 +50,9 @@ static const float sqrt3_on_2 = 0.866025f;
 // This should be the function needed to be added into the PWM interrupt
 // for MESC to run. Ensure that it is followed by the clear timer update
 // interrupt
+/**
+ * @brief 处理 PWM 定时器中断，调度 PWM 更新及高频注入（HFI）。
+ */
 void MESC_PWM_IRQ_handler(MESC_motor_typedef *_motor) {
 #ifdef FASTLED
 	FASTLED->BSRR = FASTLEDIO;
@@ -69,6 +72,9 @@ void MESC_PWM_IRQ_handler(MESC_motor_typedef *_motor) {
 #endif
 }
 
+/**
+ * @brief 执行反 Park、反 Clarke 变换、PWM 调制（SVPWM）及死区补偿。
+ */
 void MESCpwm_Write(MESC_motor_typedef *_motor) {
 	float mid_value = 0;
 	float top_value;
@@ -251,6 +257,9 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
  // single PWM period break in which the backEMF can be measured directly
  // This function needs implementing and testing before any high current or
  // voltage is applied, otherwise... DeadFETs
+ /**
+  * @brief 通过软件关闭 PWM 输出。
+  */
  void MESCpwm_generateBreak(MESC_motor_typedef *_motor) {
 #ifdef INV_ENABLE_M1
 	  INV_ENABLE_M1->BSRR = INV_ENABLE_M1_IO<<16U; //Write the inverter enable pin low
@@ -262,6 +271,9 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
    MESCpwm_phV_Break(_motor );
    MESCpwm_phW_Break(_motor );
  }
+ /**
+  * @brief 使能 PWM 输出。
+  */
  void MESCpwm_generateEnable(MESC_motor_typedef *_motor) {
 #ifdef INV_ENABLE_M1
 	  INV_ENABLE_M1->BSRR = INV_ENABLE_M1_IO;//Write the inverter enable pin high
@@ -288,8 +300,11 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
 
  uint32_t tmpccmrx;  // Temporary buffer which is used to turn on/off phase PWMs
 
- // Turn all phase U FETs off, Tristate the HBridge output - For BLDC mode
- // mainly, but also used for measuring, software fault detection and recovery
+// 关闭 U 相所有 MOSFET，使桥臂输出处于高阻态（三态输出）。
+// 主要用于 BLDC 模式，也用于测量、软件故障检测及故障恢复。
+ /**
+  * @brief 关闭 U 相输出。
+  */
  void MESCpwm_phU_Break(MESC_motor_typedef *_motor) {
    tmpccmrx = _motor->mtimer->Instance->CCMR1;
    tmpccmrx &= ~TIM_CCMR1_OC1M;
@@ -300,6 +315,9 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
    _motor->mtimer->Instance->CCER &= ~TIM_CCER_CC1NE;  // disable
  }
  // Basically un-break phase U, opposite of above...
+ /**
+  * @brief 使能 U 相输出。
+  */
  void MESCpwm_phU_Enable(MESC_motor_typedef *_motor) {
    tmpccmrx = _motor->mtimer->Instance->CCMR1;
    tmpccmrx &= ~TIM_CCMR1_OC1M;
@@ -310,6 +328,9 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
    _motor->mtimer->Instance->CCER |= TIM_CCER_CC1NE;  // enable
  }
 
+ /**
+  * @brief 关闭 V 相输出。
+  */
  void MESCpwm_phV_Break(MESC_motor_typedef *_motor) {
    tmpccmrx = _motor->mtimer->Instance->CCMR1;
    tmpccmrx &= ~TIM_CCMR1_OC2M;
@@ -320,6 +341,9 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
    _motor->mtimer->Instance->CCER &= ~TIM_CCER_CC2NE;  // disable
  }
 
+ /**
+  * @brief 使能 V 相输出。
+  */
  void MESCpwm_phV_Enable(MESC_motor_typedef *_motor) {
    tmpccmrx = _motor->mtimer->Instance->CCMR1;
    tmpccmrx &= ~TIM_CCMR1_OC2M;
@@ -330,6 +354,9 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
    _motor->mtimer->Instance->CCER |= TIM_CCER_CC2NE;  // enable
  }
 
+ /**
+  * @brief 关闭 W 相输出。
+  */
  void MESCpwm_phW_Break(MESC_motor_typedef *_motor) {
    tmpccmrx = _motor->mtimer->Instance->CCMR2;
    tmpccmrx &= ~TIM_CCMR2_OC3M;
@@ -340,6 +367,9 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
    _motor->mtimer->Instance->CCER &= ~TIM_CCER_CC3NE;  // disable
  }
 
+ /**
+  * @brief 使能 W 相输出。
+  */
  void MESCpwm_phW_Enable(MESC_motor_typedef *_motor) {
    tmpccmrx = _motor->mtimer->Instance->CCMR2;
    tmpccmrx &= ~TIM_CCMR2_OC3M;

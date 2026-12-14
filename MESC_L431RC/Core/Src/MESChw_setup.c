@@ -63,6 +63,9 @@ void hw_init(MESC_motor_typedef *_motor) {
                  (g_hw_setup.RVBB + g_hw_setup.RVBT));
 }
 
+/**
+ * @brief 获取 ADC 原始采样数据。
+ */
 void getRawADC(MESC_motor_typedef *_motor) {
 	//Get the injected critical conversions
   _motor->Raw.Iu = hadc1.Instance->JDR1;  // U Current

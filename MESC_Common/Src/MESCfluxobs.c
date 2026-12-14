@@ -37,6 +37,9 @@
   /////////////////////////////////////////////////////////////////////////////
   // SENSORLESS IMPLEMENTATION//////////////////////////////////////////////////
   float fluxa, fluxb, fluxd, fluxq, fbd, fbq;
+/**
+ * @brief 运行第二版磁链观测器。
+ */
 void MESCfluxobs_v2_run(MESC_motor_typedef *_motor){
 /*	Inspired by the dq reference frame use of Alex Evers, author of the UniMoC
 	This observer will attempt to track flux in the dq frame with the following actions:
@@ -72,6 +75,9 @@ if (fluxb < -_motor->FOC.flux_observed) {
 	fluxb = -_motor->FOC.flux_observed;}
 }
 
+/**
+ * @brief 运行无感磁链观测器，估算转子电角度。
+ */
 void MESCfluxobs_run(MESC_motor_typedef *_motor) {
 	//flux_observer_V2(_motor); //For testing comparison, running both at the same time
 	// LICENCE NOTE REMINDER:

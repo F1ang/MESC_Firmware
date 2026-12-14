@@ -82,6 +82,9 @@ uint32_t debounce(uint32_t var, uint32_t input){
 	}
 	return var;
 }
+/**
+ * @brief 处理基础应用控制指令。
+ */
 void No_app(MESC_motor_typedef *_motor){
 	//Sum the inputs
 	  //We just scale and sum the input current requests
@@ -94,6 +97,9 @@ void No_app(MESC_motor_typedef *_motor){
 	  _motor->FOC.Idq_prereq.q = clamp(_motor->FOC.Idq_prereq.q, _motor->input_vars.min_request_Idq.q, _motor->input_vars.max_request_Idq.q);
 }
 
+/**
+ * @brief 执行车辆应用控制。
+ */
 void Vehicle_app(MESC_motor_typedef *_motor){
 	//Sum the inputs
 	  //We just scale and sum the input current requests

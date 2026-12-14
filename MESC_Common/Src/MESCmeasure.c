@@ -35,6 +35,9 @@
 #include "MESCpwm.h"
 #include "MESCfluxobs.h"
 
+ /**
+  * @brief 辨识电机电阻和电感。
+  */
  void MESCmeasure_RL(MESC_motor_typedef *_motor) {
 	 switch(_motor->meas.state) {
 	 	 case MEAS_STATE_IDLE:
@@ -242,6 +245,9 @@
  }
 
 
+ /**
+  * @brief 辨识电机磁链及 kV 参数。
+  */
  void MESCmeasure_GetkV(MESC_motor_typedef *_motor) {
 	_motor->meas.previous_HFI_type = _motor->HFI.Type;
 	_motor->HFI.Type=HFI_TYPE_NONE;
@@ -310,6 +316,9 @@
 
  }
 
+/**
+ * @brief 检测高频注入（HFI）响应。
+ */
 float MESCmeasure_DetectHFI(MESC_motor_typedef *_motor){
 
  	static float dinductance, qinductance;
@@ -354,6 +363,9 @@ float MESCmeasure_DetectHFI(MESC_motor_typedef *_motor){
  #endif
 }
 
+/**
+ * @brief 执行死区参数辨识相关处理。
+ */
 void MESCmeasure_GetDeadtime(MESC_motor_typedef *_motor){
 	  static uint16_t test_on_time;
 	  static uint16_t test_on_time_acc[3];
@@ -407,6 +419,9 @@ void MESCmeasure_GetDeadtime(MESC_motor_typedef *_motor){
 	}
 }
 
+/**
+ * @brief 标定霍尔角度表。
+ */
 void MESCmeasure_GetHallTable(MESC_motor_typedef *_motor) {
   static int firstturn = 1;
   static int hallstate;
@@ -513,6 +528,9 @@ void MESCmeasure_GetHallTable(MESC_motor_typedef *_motor) {
 }
 
 static volatile int dp_periods = 6;
+/**
+ * @brief 执行双脉冲测试相关处理。
+ */
 void MESCmeasure_DoublePulseTest(MESC_motor_typedef *_motor) {
 	static int dp_counter;
 	if  (dp_counter == 0) { //Let bootstrap charge

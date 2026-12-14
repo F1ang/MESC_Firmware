@@ -74,6 +74,9 @@ const float sinwave[321] = { 0.0000000000,  0.0245412285,  0.0490676743,  0.0735
 							 0.9807852804,  0.9852776424,  0.9891765100,  0.9924795346,  0.9951847267,  0.9972904567,  0.9987954562,  0.9996988187,
 							 1.0000000000};
 
+/**
+ * @brief 快速计算电角度对应的正弦和余弦值。
+ */
 void sin_cos_fast( uint16_t angle , float * sin, float * cos)
 {
 	*sin = sinwave[angle >> 8];
@@ -126,6 +129,9 @@ const float hSin_Cos_Table[256] = SIN_COS_TABLE;
 #define U270_360        0x0100u
 
 
+/**
+ * @brief 快速计算电角度对应的正弦和余弦值。
+ */
 void sin_cos_fast( uint16_t angle , float * sin, float * cos)
 {
 

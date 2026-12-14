@@ -128,6 +128,9 @@ void setAWDVals()
 //    hadc1.Instance->AWD2CR = 0x2;                         // Set channel 0 as the guarded channel
 }
 
+/**
+ * @brief 获取 ADC 原始采样数据。
+ */
 void getRawADC(MESC_motor_typedef *_motor)
 {
 	  _motor->Raw.Iu = hadc1.Instance->JDR1;  // U Current

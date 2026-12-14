@@ -252,6 +252,7 @@ void TIM1_UP_TIM16_IRQHandler(void)
 
 /**
   * @brief This function handles TIM2 global interrupt.
+  * 慢速控制定时器中断，调用 MESC_Slow_IRQ_handler()。
   */
 void TIM2_IRQHandler(void)
 {

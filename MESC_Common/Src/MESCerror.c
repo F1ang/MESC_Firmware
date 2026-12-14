@@ -111,6 +111,9 @@ extern TIM_HandleTypeDef htim1;
  uint32_t MESC_errors; //This is a bitwise uint32_t representation of the errors that have occurred.
  uint32_t MESC_all_errors; //All the errors since startup
 
+/**
+ * @brief 处理故障并关闭 PWM 输出。
+ */
 void handleError(MESC_motor_typedef *_motor, uint32_t error_code){
 	MESCpwm_generateBreak(_motor); //Always generate a break when something bad happens
 	if(_motor->MotorState == MOTOR_STATE_INITIALISING){
@@ -132,6 +135,9 @@ void handleError(MESC_motor_typedef *_motor, uint32_t error_code){
 	MESC_all_errors |= MESC_errors;
 }
 
+/**
+ * @brief 清除故障记录。
+ */
 void clearErrors(){
 	MESC_errors = 0;
 	error_log.count = 0;

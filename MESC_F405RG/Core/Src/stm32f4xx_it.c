@@ -202,6 +202,7 @@ void DMA1_Stream3_IRQHandler(void)
 
 /**
   * @brief This function handles ADC1, ADC2 and ADC3 global interrupts.
+  * ADC 中断入口，通过 MESC_ADC_IRQ_handler() 调用 fastLoop()。
   */
 void ADC_IRQHandler(void)
 {
@@ -229,6 +230,7 @@ if(__HAL_ADC_GET_FLAG(&hadc3,ADC_FLAG_AWD)){
 
 /**
   * @brief This function handles TIM1 update interrupt and TIM10 global interrupt.
+  * PWM 定时器更新中断，调用 MESC_PWM_IRQ_handler()。
   */
 void TIM1_UP_TIM10_IRQHandler(void)
 {
@@ -243,6 +245,7 @@ void TIM1_UP_TIM10_IRQHandler(void)
 
 /**
   * @brief This function handles TIM2 global interrupt.
+  * 慢速控制定时器中断，调用 MESC_Slow_IRQ_handler()。
   */
 void TIM2_IRQHandler(void)
 {

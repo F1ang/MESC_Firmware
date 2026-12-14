@@ -38,6 +38,9 @@ static volatile MESCiq_s dIdq = {.d = 0.0f, .q = 0.0f};
 static volatile float magnitude45;
 static MESCiq_s intdidq;
 
+/**
+ * @brief 判断高频注入（HFI）的启停条件。
+ */
 void MESChfi_Toggle(MESC_motor_typedef *_motor){
 	if(((_motor->FOC.Vdq.q-_motor->FOC.Idq_smoothed.q*_motor->m.R) > _motor->HFI.toggle_voltage)
 			||((_motor->FOC.Vdq.q-_motor->FOC.Idq_smoothed.q*_motor->m.R) < -_motor->HFI.toggle_voltage)
@@ -54,6 +57,9 @@ void MESChfi_Toggle(MESC_motor_typedef *_motor){
 	}
 }
 
+/**
+ * @brief 执行高频注入（HFI）控制及角度估算。
+ */
 void MESChfi_Run(MESC_motor_typedef *_motor){
   if ((_motor->HFI.inject)&&(_motor->MotorState != MOTOR_STATE_TRACKING)) {
 	int Idqreq_dir=0;
@@ -146,6 +152,9 @@ void MESChfi_Run(MESC_motor_typedef *_motor){
   }
 }
 
+/**
+ * @brief 执行高频注入（HFI）的慢速处理。
+ */
 void MESChfi_Slow(MESC_motor_typedef *_motor){
 	/////////////Set and reset the HFI////////////////////////
 		switch(_motor->HFI.Type){

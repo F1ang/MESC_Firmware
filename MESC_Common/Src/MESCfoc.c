@@ -92,6 +92,9 @@ static void clampBatteryPower(MESC_motor_typedef *_motor);
 static void ThrottleTemperature(MESC_motor_typedef *_motor);
 static void FWRampDown(MESC_motor_typedef *_motor);
 
+/**
+ * @brief 电机控制系统初始化，配置控制参数及相关模块。
+ */
 void MESCfoc_Init(MESC_motor_typedef *_motor) {
 #ifdef STM32L4 // For some reason, ST have decided to have a different name for the L4 timer DBG freeze...
 	DBGMCU->APB2FZ |= DBGMCU_APB2FZ_DBG_TIM1_STOP;
@@ -384,6 +387,9 @@ while(_motor->MotorState == MOTOR_STATE_INITIALISING){
 //	}
 }
 
+/**
+ * @brief 校准 ADC 电流零偏并完成逆变器初始化。
+ */
 void initialiseInverter(MESC_motor_typedef *_motor){
 static int Iuoff, Ivoff, Iwoff;
       Iuoff += (float)_motor->Raw.Iu;
@@ -420,6 +426,9 @@ static int Iuoff, Ivoff, Iwoff;
 
 
 
+/**
+ * @brief 电机 ADC 中断处理入口，调用 fastLoop() 执行快速控制。
+ */
 void MESC_ADC_IRQ_handler(MESC_motor_typedef *_motor){
 	fastLoop(_motor);
 }
@@ -430,6 +439,9 @@ void MESC_ADC_IRQ_handler(MESC_motor_typedef *_motor){
 // since the currents require approximately 1us = 144 clock cycles (f405) and 72
 // clock cycles (f303) to convert.
 int16_t diff;
+/**
+ * @brief 快速控制循环，执行采样转换、电机控制状态机、角度及速度估算。
+ */
 void fastLoop(MESC_motor_typedef *_motor) {
 	uint32_t cycles = CPU_CYCLES;
   // Call this directly from the TIM top IRQ
@@ -703,6 +715,7 @@ void fastLoop(MESC_motor_typedef *_motor) {
       tle5012(_motor);
 #endif
 
+// PLL：跟踪电角度并估算电角速度，更新电频率 eHz。
 //RunPLL for all angle options
 	_motor->FOC.PLL_angle = _motor->FOC.PLL_angle + (int16_t)_motor->FOC.PLL_int + (int16_t)_motor->FOC.PLL_error;
 //We add the proportional error here since we did not add it last iteration
@@ -740,12 +753,18 @@ void fastLoop(MESC_motor_typedef *_motor) {
 // run mode, we want to increment the angle and write the next PWM values
 
 
+/**
+ * @brief 旧版控制循环，目前为空函数，功能已合并到新的中断控制流程。
+ */
 void hyperLoop(MESC_motor_typedef *_motor) {
 //Empty now, merged into fastloop with new dual interrupt routine
 }
 
 #define MAX_ERROR_COUNT 1
 
+/**
+ * @brief 检查 ADC 原始电流、电压采样值是否超过限值。
+ */
 void VICheck(MESC_motor_typedef *_motor) {  // Check currents, voltages are within panic limits
 
 
@@ -764,6 +783,9 @@ void VICheck(MESC_motor_typedef *_motor) {  // Check currents, voltages are with
 }
 
 
+/**
+ * @brief 执行 ADC 采样值转换、电流重构及 Clarke/Park 坐标变换。
+ */
 void ADCConversion(MESC_motor_typedef *_motor) {
 	_motor->FOC.Idq_smoothed.d = (_motor->FOC.Idq_smoothed.d*99.0f + _motor->FOC.Idq.d)*0.01f;
 	_motor->FOC.Idq_smoothed.q = (_motor->FOC.Idq_smoothed.q*99.0f + _motor->FOC.Idq.q)*0.01f;
@@ -817,9 +839,9 @@ void ADCConversion(MESC_motor_typedef *_motor) {
     _motor->FOC.Iab.b = _motor->Conv.Iv;
 #else
 
-    // Power Variant Clark transform
-    // Here we select the phases that have the lowest duty cycle to us, since
-    // they should have the best current measurements
+	// 功率非不变型 Clarke 变换
+	// 这里选择占空比最低的两相进行计算，
+	// 因为这两相通常具有最佳的电流采样质量
     switch(_motor->HighPhase){
 		case U:
 			// Clark using phase V and W
@@ -876,6 +898,9 @@ void ADCConversion(MESC_motor_typedef *_motor) {
                      _motor->FOC.sincosangle.sin * _motor->FOC.Iab.a;
 }
 
+/**
+ * @brief 转换相电压采样值并执行相关处理。
+ */
 void ADCPhaseConversion(MESC_motor_typedef *_motor) {
 	//To save clock cycles in the main run loop we only want to convert the phase voltages while tracking.
 	//Convert the voltages to volts in real SI units
@@ -895,6 +920,9 @@ void ADCPhaseConversion(MESC_motor_typedef *_motor) {
 float min(float lhs, float rhs) { return (lhs < rhs) ? lhs : rhs; }
 float max(float lhs, float rhs) { return (lhs > rhs) ? lhs : rhs; }
 
+/**
+ * @brief 快速计算双参数反正切，获取矢量角度。
+ */
 float fast_atan2(float y, float x) {
 	// a := min (|x|, |y|) / max (|x|, |y|)
 	float abs_y = fabsf(y);
@@ -919,6 +947,9 @@ float fast_atan2(float y, float x) {
 /////////////////////////////////////////////////////////////////////////////
 ////////Hall Sensor Implementation///////////////////////////////////////////
 
+/**
+ * @brief 根据霍尔状态估算转子电角度。
+ */
 void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using the mid point of the hall
 						   	   	   	   	   	   	   	   // sensor angles, which should be much more
 						   	   	   	   	   	   	   	   // reliable to generate that the edges
@@ -960,6 +991,9 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
 	}
 }
 
+  /**
+   * @brief 根据霍尔信息连续估算转子电角度。
+   */
   void angleObserver(MESC_motor_typedef *_motor) {
     // This function should take the available data (hall change, BEMF crossing
     // etc...) and process it with a PLL type mechanism
@@ -1018,6 +1052,9 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
     }
   }
 
+  /**
+   * @brief 生成开环控制所需的电角度。
+   */
   void OLGenerateAngle(MESC_motor_typedef *_motor) {
 	//_motor->FOC.PLL_int = 0.5f*_motor->FOC.openloop_step;
     _motor->FOC.FOCAngle = _motor->FOC.FOCAngle + _motor->FOC.openloop_step;
@@ -1028,6 +1065,9 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
   //////////////////////////////////////////////////////////////////////////////////////////
 
 
+  /**
+   * @brief 执行 D/Q 轴电流 PI 控制、电压限幅及弱磁控制。
+   */
   void MESCFOC(MESC_motor_typedef *_motor) {
 
     // Here we are going to do a PID loop to control the dq currents, converting
@@ -1209,6 +1249,9 @@ case SQRT_CIRCLE_LIM_VD:
 
 
 
+  /**
+   * @brief 计算磁链相关参数。
+   */
   void calculateFlux(MESC_motor_typedef *_motor) {
 	  _motor->m.flux_linkage_max = 1.7f*_motor->m.flux_linkage;
 	  _motor->m.flux_linkage_min = 0.5f*_motor->m.flux_linkage;
@@ -1216,6 +1259,9 @@ case SQRT_CIRCLE_LIM_VD:
 	  _motor->m.non_linear_centering_gain = NON_LINEAR_CENTERING_GAIN;
   }
 
+  /**
+   * @brief 计算电流环 PI 增益及相关控制参数。
+   */
   void calculateGains(MESC_motor_typedef *_motor) {
     _motor->FOC.pwm_period = 1.0f/_motor->FOC.pwm_frequency;
     _motor->mtimer->Instance->ARR = HAL_RCC_GetHCLKFreq()/(((float)_motor->mtimer->Instance->PSC + 1.0f) * 2*_motor->FOC.pwm_frequency);
@@ -1243,6 +1289,9 @@ case SQRT_CIRCLE_LIM_VD:
 	_motor->FOC.d_polarity = 1;
   }
 
+  /**
+   * @brief 计算电压限制及电压到 PWM 的换算参数。
+   */
   void calculateVoltageGain(MESC_motor_typedef *_motor) {
     // We need a number to convert between Va Vb and raw PWM register values
     // This number should be the bus voltage divided by the ARR register
@@ -1312,6 +1361,9 @@ case SQRT_CIRCLE_LIM_VD:
 	}
   }
 
+/**
+ * @brief 慢速控制中断入口，调用 slowLoop()。
+ */
 void MESC_Slow_IRQ_handler(MESC_motor_typedef *_motor){
 //#ifdef SLOWLED
 //	  SLOWLED->BSRR = SLOWLEDIO;
@@ -1325,6 +1377,9 @@ void MESC_Slow_IRQ_handler(MESC_motor_typedef *_motor){
 
 float  Square(float x){ return((x)*(x));}
 
+  /**
+   * @brief 慢速控制循环，执行外环控制、指令处理及限制。
+   */
   void slowLoop(MESC_motor_typedef *_motor) {
 // In this loop, we will fetch the throttle values, and run functions that
 // are critical, but do not need to be executed very often e.g. adjustment
@@ -1575,6 +1630,9 @@ float  Square(float x){ return((x)*(x));}
 }
 
 
+/**
+ * @brief 在非驱动状态下通过电压跟踪转子。
+ */
 void MESCTrack(MESC_motor_typedef *_motor) {
     // here we are going to do the clark and park transform of the voltages to
     // get the VaVb and VdVq These can be handed later to the observers and used
@@ -1613,6 +1671,9 @@ void MESCTrack(MESC_motor_typedef *_motor) {
   float IacalcDS, IbcalcDS, VacalcDS, VbcalcDS, VdcalcDS, VqcalcDS, FLaDS, FLbDS, FLaDSErr, FLbDSErr;
   uint16_t angleDS, angleErrorDSENC, angleErrorPhaseSENC, angleErrorPhaseDS, countdown_cycles;
 
+  /**
+   * @brief 执行特定短路制动控制，用于无相电压传感器时的旋转电机启动。
+   */
   void deadshort(MESC_motor_typedef *_motor){
 	  // LICENCE NOTE:
 	  // This function deviates slightly from the BSD 3 clause licence.
@@ -1737,6 +1798,9 @@ void MESCTrack(MESC_motor_typedef *_motor) {
   typedef struct SamplePacket SamplePacket;
 	  SamplePacket pkt;
 
+  /**
+   * @brief 读取 TLE5012 编码器数据。
+   */
   void tle5012(MESC_motor_typedef *_motor)
   {
 #ifdef USE_SPI_ENCODER
@@ -1791,6 +1855,9 @@ void MESCTrack(MESC_motor_typedef *_motor) {
 
 
 
+/**
+ * @brief 监测各霍尔状态对应的磁链。
+ */
 void HallFluxMonitor(MESC_motor_typedef *_motor){
 	if(fabsf(_motor->FOC.Vdq.q)>MIN_HALL_FLUX_VOLTS){ //Are we actually spinning at a reasonable pace?
 		if((_motor->hall.current_hall_state>0)&&(_motor->hall.current_hall_state<7)){
@@ -1805,6 +1872,9 @@ void HallFluxMonitor(MESC_motor_typedef *_motor){
 		_motor->FOC.hall_initialised = 1;
 	}
 }
+/**
+ * @brief 获取增量式编码器角度。
+ */
 void getIncEncAngle(MESC_motor_typedef *_motor){
 	if(_motor->FOC.encoder_polarity_invert){
 		_motor->FOC.enc_angle = _motor->m.pole_pairs*(65536-(_motor->FOC.enc_ratio*(uint16_t)_motor->enctimer->Instance->CNT-_motor->FOC.enc_ratio*(uint16_t)_motor->enctimer->Instance->CCR3)) + _motor->FOC.enc_offset;
@@ -1838,6 +1908,9 @@ void  logVars(MESC_motor_typedef *_motor){
 
 
 
+/**
+ * @brief 处理启动策略。
+ */
 void SlowStartup(MESC_motor_typedef *_motor){
 	switch(_motor->SLStartupSensor){
 	case STARTUP_SENSOR_HALL:
@@ -1866,6 +1939,9 @@ void SlowStartup(MESC_motor_typedef *_motor){
 }
 
 
+/**
+ * @brief 执行最大转矩电流比（MTPA）控制，优化 D/Q 轴电流分配。
+ */
 void RunMTPA(MESC_motor_typedef *_motor){
 	//Run MTPA (Field weakening seems to have to go in  the fast loop to be stable)
 	float i_mag = 0;
@@ -1910,6 +1986,9 @@ void RunMTPA(MESC_motor_typedef *_motor){
 	}
 }
 
+/**
+ * @brief 计算电机功率及母线电流。
+ */
 void calculatePower(MESC_motor_typedef *_motor){
 ////// Calculate the current power
 		_motor->FOC.currentPower.d = 1.5f*(_motor->FOC.Vdq.d*_motor->FOC.Idq_smoothed.d);
@@ -1917,6 +1996,9 @@ void calculatePower(MESC_motor_typedef *_motor){
 		_motor->FOC.Ibus = (_motor->FOC.currentPower.d + _motor->FOC.currentPower.q) /_motor->Conv.Vbus;
 }
 
+/**
+ * @brief 协调弱磁电流与 Q 轴电流，限制弱磁状态下的 Q 轴电流。
+ */
 void LimitFWCurrent(MESC_motor_typedef *_motor){
     //Account for Field weakening current
     //MTPA is already conservative of the current limits
@@ -1938,6 +2020,9 @@ void LimitFWCurrent(MESC_motor_typedef *_motor){
 
 }
 
+/**
+ * @brief 限制电池功率。
+ */
 void clampBatteryPower(MESC_motor_typedef *_motor){
 /////// Clamp the max power taken from the battery
 /////// This assumes no MTPA and no FW active. There is no (simple) closed form for FOC with D axis current.
@@ -1954,6 +2039,9 @@ void clampBatteryPower(MESC_motor_typedef *_motor){
     	}
     }
 }
+/**
+ * @brief 执行后台维护及参数修正。
+ */
 void houseKeeping(MESC_motor_typedef *_motor){
 	////// Unpuc the observer kludge
 	// The observer gets into a bit of a state if it gets close to
@@ -1993,6 +2081,9 @@ void houseKeeping(MESC_motor_typedef *_motor){
 //	  	  MotorError = MOTOR_ERROR_NONE;
 //	    }
 }
+/**
+ * @brief 处理弱磁电流的逐步退出。
+ */
 void FWRampDown(MESC_motor_typedef *_motor){
 	//Ramp down the field weakening current
 	//Do NOT assign motorState here, since it could override error states
@@ -2018,6 +2109,9 @@ static void handleThrottleTemperature(MESC_motor_typedef *_motor, float const T,
 }
 
 float dTmax = 0.0f;
+/**
+ * @brief 根据温度执行降额控制。
+ */
 void ThrottleTemperature(MESC_motor_typedef *_motor){
 	dTmax = 0.0f;
 
@@ -2044,6 +2138,9 @@ void ThrottleTemperature(MESC_motor_typedef *_motor){
 	if(_motor->FOC.Idq_prereq.q<(_motor->FOC.T_rollback * _motor->input_vars.min_request_Idq.q)){_motor->FOC.Idq_prereq.q = _motor->FOC.T_rollback * _motor->input_vars.min_request_Idq.q;}
 }
 
+/**
+ * @brief 处理安全启动条件。
+ */
 void safeStart(MESC_motor_typedef *_motor){
 	if((_motor->FOC.Idq_req.q == 0.0f)&&(_motor->FOC.Idq_prereq.q == 0.0f)){
 		_motor->safe_start[1]++;
@@ -2059,6 +2156,9 @@ void safeStart(MESC_motor_typedef *_motor){
 
 
 //Speed controller
+/**
+ * @brief 执行速度环控制。
+ */
 void RunSpeedControl(MESC_motor_typedef *_motor){
 	float speed_error;
 	  if(_motor->MotorState == MOTOR_STATE_RUN){
@@ -2086,6 +2186,9 @@ void RunSpeedControl(MESC_motor_typedef *_motor){
 	  }
 }
 
+/**
+ * @brief 初始化输入捕获。
+ */
 void MESC_IC_Init(
 #ifdef IC_TIMER
 TIM_HandleTypeDef _IC_TIMER
@@ -2114,6 +2217,9 @@ TIM_HandleTypeDef _IC_TIMER
 }
 
 uint32_t SRtemp2, SRtemp3;
+/**
+ * @brief 处理 PWM 输入捕获，解析输入信号。
+ */
 void MESC_IC_IRQ_Handler(MESC_motor_typedef *_motor, uint32_t SR, uint32_t CCR1, uint32_t CCR2){
 #ifdef IC_TIMER_RCPWM
 	if((SR & 0x4)&&!(SR&0x1)){

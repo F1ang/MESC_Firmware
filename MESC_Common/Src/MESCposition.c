@@ -10,6 +10,9 @@
 #include "MESCposition.h"
 #include <math.h>
 
+/**
+ * @brief 执行位置环控制。
+ */
 void RunPosControl(MESC_motor_typedef *_motor){
 	_motor->pos.set_position += 1;
 //	if(_motor->pos.set_position>200000){_motor->pos.set_position = 100000;}

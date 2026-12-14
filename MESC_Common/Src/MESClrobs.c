@@ -8,6 +8,9 @@
 #include <math.h>
 #include "MESClrobs.h"
 
+/**
+ * @brief 初始化在线电阻、电感参数观测模块。
+ */
 void MESClrobs_Init(MESC_motor_typedef *_motor){
 	_motor->lrobs.plusminus = 1;
 }
@@ -17,6 +20,9 @@ void MESClrobs_Init(MESC_motor_typedef *_motor){
   //Does not work too well, requires some care in use.
   //Original work to MESC project.
 
+ /**
+  * @brief 执行在线电阻、电感参数观测处理。
+  */
  void MESClrobs_Run(MESC_motor_typedef *_motor){
 	 if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.inject ==0)){
 
@@ -61,6 +67,9 @@ void MESClrobs_Init(MESC_motor_typedef *_motor){
 #endif
 }
 
+/**
+ * @brief 采集在线电阻、电感观测所需的数据。
+ */
 void MESClrobs_Collect(MESC_motor_typedef *_motor){
 	_motor->lrobs.LR_collect_count++;
 	if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.inject ==0)){
