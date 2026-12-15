@@ -88,7 +88,7 @@ void MESCinput_Init(MESC_motor_typedef *_motor){
 }
 
 /**
- * @brief 采集外部控制指令。
+ * @brief 采集外部控制指令
  */
 void MESCinput_Collect(MESC_motor_typedef *_motor){
 //This function should be called from a strong and well defined periodic interrupt or thread.

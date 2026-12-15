@@ -35,11 +35,11 @@
 
 static MESCiq_s Idq[2] = {{.d = 0.0f, .q = 0.0f}, {.d = 0.0f, .q = 0.0f}};
 static volatile MESCiq_s dIdq = {.d = 0.0f, .q = 0.0f};
-static volatile float magnitude45;
+static volatile float magnitude45; // 当前高频电流响应模长
 static MESCiq_s intdidq;
 
 /**
- * @brief 判断高频注入（HFI）的启停条件。
+ * @brief 判断高频注入（HFI）的启停条件(低速，低压)
  */
 void MESChfi_Toggle(MESC_motor_typedef *_motor){
 	if(((_motor->FOC.Vdq.q-_motor->FOC.Idq_smoothed.q*_motor->m.R) > _motor->HFI.toggle_voltage)
@@ -58,12 +58,12 @@ void MESChfi_Toggle(MESC_motor_typedef *_motor){
 }
 
 /**
- * @brief 执行高频注入（HFI）控制及角度估算。
+ * @brief 执行高频注入（HFI）控制及角度估算
  */
 void MESChfi_Run(MESC_motor_typedef *_motor){
   if ((_motor->HFI.inject)&&(_motor->MotorState != MOTOR_STATE_TRACKING)) {
 	int Idqreq_dir=0;
-	if (_motor->HFI.inject_high_low_now == 0){//First we create the toggle
+	if (_motor->HFI.inject_high_low_now == 0){// 高频电流响应提取
 		_motor->HFI.inject_high_low_now = 1;
 		  Idq[0].d = _motor->FOC.Idq.d;
 		  Idq[0].q = _motor->FOC.Idq.q;
@@ -72,7 +72,9 @@ void MESChfi_Run(MESC_motor_typedef *_motor){
 		  Idq[1].d = _motor->FOC.Idq.d;
 		  Idq[1].q = _motor->FOC.Idq.q;
 	  }
-	_motor->FOC.didq.d = (Idq[0].d - Idq[1].d); //Calculate the changing current levels
+
+	// 提取高频电流
+	_motor->FOC.didq.d = (Idq[0].d - Idq[1].d); // Calculate the changing current levels=>凸极效应
 	_motor->FOC.didq.q = (Idq[0].q - Idq[1].q);
 
 	switch(_motor->HFI.Type){
@@ -80,9 +82,9 @@ void MESChfi_Run(MESC_motor_typedef *_motor){
 		__NOP();
 		break;
 		/////////////////////////////////////////////////////////////////////////////////////////////////////////////
-		case HFI_TYPE_45:
+		case HFI_TYPE_45:  // 45°高频注入(45、225、315、135)
 			if(_motor->HFI.inject_high_low_now ==1){
-				_motor->HFI.Vd_injectionV = +_motor->meas.hfi_voltage;
+				_motor->HFI.Vd_injectionV = +_motor->meas.hfi_voltage; // 基波信号+高频信号
 				if(_motor->FOC.Idq_req.q>0.0f){
 					Idqreq_dir = 1;
 					_motor->HFI.Vq_injectionV = +_motor->meas.hfi_voltage;
@@ -98,11 +100,11 @@ void MESChfi_Run(MESC_motor_typedef *_motor){
 					_motor->HFI.Vq_injectionV = +_motor->meas.hfi_voltage;
 				}
 			}
-			//Run the PLL
+
+			// 高频电流响应模长、PLL计算
 			magnitude45 = sqrtf(_motor->FOC.didq.d*_motor->FOC.didq.d+_motor->FOC.didq.q*_motor->FOC.didq.q);
-
 			if(_motor->FOC.was_last_tracking==0){
-
+				// HFI 角度闭环
 				float error;
 				//Estimate the angle error, the gain to be determined in the HFI detection and setup based on the HFI current and the max iteration allowable
 				error = _motor->HFI.Gain*(magnitude45-_motor->HFI.mod_didq);
@@ -112,8 +114,8 @@ void MESChfi_Run(MESC_motor_typedef *_motor){
 				if(_motor->HFI.int_err>1000.0f){_motor->HFI.int_err = 1000.0f;}
 				if(_motor->HFI.int_err<-1000.0f){_motor->HFI.int_err = -1000.0f;}
 				_motor->FOC.FOCAngle = _motor->FOC.FOCAngle + (int)(error + _motor->HFI.int_err)*Idqreq_dir;
-
 			}else{
+				// HFI 开环角度扫描
 				_motor->FOC.FOCAngle += _motor->HFI.test_increment;
 				_motor->HFI.accu += magnitude45;
 				_motor->HFI.count += 1;
@@ -123,12 +125,14 @@ void MESChfi_Run(MESC_motor_typedef *_motor){
 			#endif
 				break;
 		/////////////////////////////////////////////////////////////////////////////////////////////////////////////
-		case HFI_TYPE_D:
-			if(_motor->HFI.inject_high_low_now ==1){
+		case HFI_TYPE_D: // D 轴高频注入
+			if(_motor->HFI.inject_high_low_now ==1){ // 产生 D 轴交替电压
 			  _motor->HFI.Vd_injectionV = +_motor->meas.hfi_voltage;
 			}else{
 			  _motor->HFI.Vd_injectionV = -_motor->meas.hfi_voltage;
 			}
+
+			// Q 轴误差积分与角度修正
 			if(_motor->FOC.didq.q>1.0f){_motor->FOC.didq.q = 1.0f;}
 			if(_motor->FOC.didq.q<-1.0f){_motor->FOC.didq.q = -1.0f;}
 			intdidq.q = (intdidq.q + 0.1f*_motor->FOC.didq.q);
@@ -136,7 +140,7 @@ void MESChfi_Run(MESC_motor_typedef *_motor){
 			if(intdidq.q<-10){intdidq.q=-10;}
 			_motor->FOC.FOCAngle += (int)(250.0f*_motor->FOC.IIR[1] + 10.50f*intdidq.q)*_motor->FOC.d_polarity;
 		break;
-		case HFI_TYPE_SPECIAL:
+		case HFI_TYPE_SPECIAL: // 自定义注入
 			__NOP();
 			if(_motor->HFI.inject_high_low_now ==1){
 			  _motor->HFI.Vd_injectionV = _motor->HFI.special_injectionVd;
@@ -153,21 +157,24 @@ void MESChfi_Run(MESC_motor_typedef *_motor){
 }
 
 /**
- * @brief 执行高频注入（HFI）的慢速处理。
+ * @brief 执行高频注入（HFI）的慢速处理
+ * 控制 HFI 启停、辨识 45° 注入的参考电流响应，以及解决 D 轴注入的 180° 磁极方向歧义
  */
 void MESChfi_Slow(MESC_motor_typedef *_motor){
 	/////////////Set and reset the HFI////////////////////////
 		switch(_motor->HFI.Type){
 			case HFI_TYPE_45:
 			MESChfi_Toggle(_motor);
-				if(_motor->HFI.inject==1){
+				if(_motor->HFI.inject==1){ // 参考电流响应辨识
 					//static int no_q;
-					if(_motor->FOC.was_last_tracking==1){
+					if(_motor->FOC.was_last_tracking==1){ // 用于触发初始参考响应辨识
 						if(_motor->HFI.countdown>1){
 							_motor->HFI.mod_didq = _motor->HFI.accu / _motor->HFI.count;
 							_motor->HFI.Gain = 5000.0f/_motor->HFI.mod_didq;
 							_motor->FOC.was_last_tracking = 0;
 						}else{
+							// 电角度扫描步长
+							// 给后续的 HFI 角度闭环辨识参考电流响应 mod_didq
 							_motor->HFI.test_increment = 65536 * SLOW_LOOP_FREQUENCY / _motor->FOC.pwm_frequency;
 							_motor->HFI.countdown++;
 						}
@@ -179,20 +186,20 @@ void MESChfi_Slow(MESC_motor_typedef *_motor){
 				}
 			break;
 
-			case HFI_TYPE_D:
+			case HFI_TYPE_D: // 辨识 N/S 磁极方向
 				MESChfi_Toggle(_motor);
 				if(_motor->HFI.inject==1){
-					if(_motor->HFI.countdown==3){
+					if(_motor->HFI.countdown==3){ // 注入正向 D 轴电流
 						_motor->FOC.Idq_req.d = HFI_TEST_CURRENT;
 						_motor->FOC.Idq_req.q=0.0f;//Override the inputs to set Q current to zero
-					}else if(_motor->HFI.countdown==2){
+					}else if(_motor->HFI.countdown==2){ // 记录正向响应
 						_motor->FOC.Ldq_now_dboost[0] = _motor->FOC.IIR[0]; //Find the effect of d-axis current
 						_motor->FOC.Idq_req.d = 1.0f;
 						_motor->FOC.Idq_req.q=0.0f;
-					}else if(_motor->HFI.countdown == 1){
+					}else if(_motor->HFI.countdown == 1){ // 注入反向 D 轴电流
 						_motor->FOC.Idq_req.d = -HFI_TEST_CURRENT;
 						_motor->FOC.Idq_req.q=0.0f;
-					}else if(_motor->HFI.countdown == 0){
+					}else if(_motor->HFI.countdown == 0){ // 正负方向响应对比，判断是否需要翻转 180°
 						_motor->FOC.Ldq_now[0] = _motor->FOC.IIR[0];//_motor->HFI.Vd_injectionV;
 						_motor->FOC.Idq_req.d = 0.0f;
 					if(_motor->FOC.Ldq_now[0]>_motor->FOC.Ldq_now_dboost[0]){_motor->FOC.FOCAngle+=32768;}

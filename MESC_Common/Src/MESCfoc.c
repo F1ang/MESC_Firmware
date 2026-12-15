@@ -93,7 +93,7 @@ static void ThrottleTemperature(MESC_motor_typedef *_motor);
 static void FWRampDown(MESC_motor_typedef *_motor);
 
 /**
- * @brief 电机控制系统初始化，配置控制参数及相关模块。
+ * @brief 电机控制系统初始化，配置控制参数及相关模块
  */
 void MESCfoc_Init(MESC_motor_typedef *_motor) {
 #ifdef STM32L4 // For some reason, ST have decided to have a different name for the L4 timer DBG freeze...
@@ -388,7 +388,7 @@ while(_motor->MotorState == MOTOR_STATE_INITIALISING){
 }
 
 /**
- * @brief 校准 ADC 电流零偏并完成逆变器初始化。
+ * @brief 校准 ADC 电流零偏并完成逆变器初始化
  */
 void initialiseInverter(MESC_motor_typedef *_motor){
 static int Iuoff, Ivoff, Iwoff;
@@ -451,9 +451,8 @@ void fastLoop(MESC_motor_typedef *_motor) {
   ADCConversion(_motor);
 
   switch (_motor->MotorState) {
-
   	case MOTOR_STATE_INITIALISING:
-  		initialiseInverter(_motor);
+  		initialiseInverter(_motor); // 校准 ADC 电流零偏并完成逆变器初始化
   		break;
 
     case MOTOR_STATE_RUN:
@@ -784,7 +783,7 @@ void VICheck(MESC_motor_typedef *_motor) {  // Check currents, voltages are with
 
 
 /**
- * @brief 执行 ADC 采样值转换、电流重构及 Clarke/Park 坐标变换。
+ * @brief 执行 ADC 采样值转换、电流重构及 Clarke/Park 坐标变换
  */
 void ADCConversion(MESC_motor_typedef *_motor) {
 	_motor->FOC.Idq_smoothed.d = (_motor->FOC.Idq_smoothed.d*99.0f + _motor->FOC.Idq.d)*0.01f;
@@ -948,12 +947,11 @@ float fast_atan2(float y, float x) {
 ////////Hall Sensor Implementation///////////////////////////////////////////
 
 /**
- * @brief 根据霍尔状态估算转子电角度。
+ * @brief 根据霍尔状态估算转子电角度
  */
 void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using the mid point of the hall
 						   	   	   	   	   	   	   	   // sensor angles, which should be much more
 						   	   	   	   	   	   	   	   // reliable to generate that the edges
-
 	if (_motor->hall.current_hall_state != _motor->hall.last_hall_state) {
 		_motor->FOC.hall_update = 1;
 		if (_motor->hall.current_hall_state == 0) {
@@ -968,7 +966,7 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
 		_motor->hall.current_hall_angle = _motor->m.hall_table[_motor->hall.current_hall_state - 1][2];
 
 		// Calculate Hall error
-
+		// u16的环绕
 		uint16_t a;
 		if ((a = _motor->hall.current_hall_angle - _motor->hall.last_hall_angle) < 32000) {  // Forwards
 			_motor->hall.hall_error =
@@ -992,9 +990,9 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
 }
 
   /**
-   * @brief 根据霍尔信息连续估算转子电角度。
+   * @brief 根据霍尔信息连续估算转子电角度(插值法+扇区边界误差补偿)
    */
-  void angleObserver(MESC_motor_typedef *_motor) {
+void angleObserver(MESC_motor_typedef *_motor) {
     // This function should take the available data (hall change, BEMF crossing
     // etc...) and process it with a PLL type mechanism
     if (_motor->FOC.hall_update == 1) {
@@ -1006,7 +1004,7 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
       _motor->hall.angle_step =
           (4.0f * _motor->hall.angle_step +
            (one_on_ticks)*_motor->m.hall_table[_motor->hall.last_hall_state - 1][3]) *
-          0.2f;
+          0.2f; // dpp1
 
       // Reset the counters, track the previous state
       _motor->hall.last_hall_state = _motor->hall.current_hall_state;
@@ -1026,6 +1024,7 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
       if (_motor->hall.dir > 0) {  // Apply a gain to the error as well as the feed forward
         // from the last hall period. Gain of 0.9-1.1 seems to work
         // well when using corrected hall positions and spacings
+		// 角度误差修正
         _motor->FOC.FOCAngle =
             _motor->FOC.FOCAngle +
             (uint16_t)(_motor->hall.angle_step - _motor->hall.one_on_last_observer_period * _motor->hall.hall_error);
@@ -1037,10 +1036,20 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
             		_motor->hall.one_on_last_observer_period * (-0.9f * _motor->hall.hall_error));
         // Also does not work,
         // Why??
-        _motor->FOC.FOCAngle =
-            _motor->FOC.FOCAngle -
-            (uint16_t)(_motor->hall.angle_step +
-            		_motor->hall.one_on_last_observer_period * (0.2f * _motor->hall.hall_error));
+        // _motor->FOC.FOCAngle =
+        //     _motor->FOC.FOCAngle -
+        //     (uint16_t)(_motor->hall.angle_step +
+        //     		_motor->hall.one_on_last_observer_period * (0.2f * _motor->hall.hall_error));
+
+		float angle_delta =
+		_motor->hall.dir * _motor->hall.angle_step
+		- _motor->hall.one_on_last_observer_period *
+		_motor->hall.hall_error;
+
+		int32_t delta = (int32_t)angle_delta;
+
+		_motor->FOC.FOCAngle =
+			(uint16_t)((int32_t)_motor->FOC.FOCAngle + delta);
       }
     }
     if (_motor->hall.ticks_since_last_observer_change > 1500.0f) {
@@ -1065,10 +1074,10 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
   //////////////////////////////////////////////////////////////////////////////////////////
 
 
-  /**
-   * @brief 执行 D/Q 轴电流 PI 控制、电压限幅及弱磁控制。
-   */
-  void MESCFOC(MESC_motor_typedef *_motor) {
+/**
+ * @brief 执行 D/Q 轴电流 PI 控制、电压限幅及弱磁控制
+ */
+void MESCFOC(MESC_motor_typedef *_motor) {
 
     // Here we are going to do a PID loop to control the dq currents, converting
     // Idq into Vdq Calculate the errors
@@ -1080,12 +1089,10 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
     Idq_last.q = _motor->FOC.Idq.q;
     //    Idq_err.q = (_motor->FOC.Idq_req.q - _motor->FOC.Idq.q) * _motor->FOC.Iq_pgain;
 
-
     if(_motor->options.field_weakening != FIELD_WEAKENING_OFF){
 		if((_motor->FOC.FW_current<_motor->FOC.Idq_req.d)&&(_motor->MotorState==MOTOR_STATE_RUN)){//Field weakenning is -ve, but there may already be d-axis from the MTPA
 //			Idq_err.d = (_motor->FOC.FW_current - _motor->FOC.Idq.d) * _motor->FOC.Id_pgain;
 		    Idq_err.d = (_motor->FOC.FW_current - 0.5f *(_motor->FOC.Idq.d + Idq_last.d)) * _motor->FOC.Id_pgain;
-
 		}else{
 //			Idq_err.d = (_motor->FOC.Idq_req.d - _motor->FOC.Idq.d) * _motor->FOC.Id_pgain;
 		    Idq_err.d = (_motor->FOC.Idq_req.d - 0.5f *(_motor->FOC.Idq.d + Idq_last.d)) * _motor->FOC.Id_pgain;
@@ -1097,7 +1104,6 @@ void hallAngleEstimator(MESC_motor_typedef *_motor) {  // Implementation using t
     	//if we do not use the field weakening controller, we still want to control the d axis current...
     }
     Idq_last.d = _motor->FOC.Idq.d;
-
 
     // Integral error
     _motor->FOC.Idq_int_err.d =
@@ -1224,7 +1230,6 @@ case SQRT_CIRCLE_LIM_VD:
 
 	break;
 }
-
 	if(_motor->options.field_weakening == FIELD_WEAKENING_V1){
 		  //Calculate the module of voltage applied,
 		  float Vmagnow2 = _motor->FOC.Vdq.d*_motor->FOC.Vdq.d+_motor->FOC.Vdq.q*_motor->FOC.Vdq.q; //Need to recalculate this since limitation has maybe been applied
@@ -1242,22 +1247,17 @@ case SQRT_CIRCLE_LIM_VD:
 		  }
 		  //Apply the field weakening only if the additional d current is greater than the requested d current
 	}
-
 }
 
-
-
-
-
-  /**
-   * @brief 计算磁链相关参数。
-   */
-  void calculateFlux(MESC_motor_typedef *_motor) {
-	  _motor->m.flux_linkage_max = 1.7f*_motor->m.flux_linkage;
-	  _motor->m.flux_linkage_min = 0.5f*_motor->m.flux_linkage;
-	  _motor->m.flux_linkage_gain = 10.0f * sqrtf(_motor->m.flux_linkage);
-	  _motor->m.non_linear_centering_gain = NON_LINEAR_CENTERING_GAIN;
-  }
+/**
+ * @brief 计算磁链相关参数
+ */
+void calculateFlux(MESC_motor_typedef *_motor) {
+	_motor->m.flux_linkage_max = 1.7f*_motor->m.flux_linkage;
+	_motor->m.flux_linkage_min = 0.5f*_motor->m.flux_linkage;
+	_motor->m.flux_linkage_gain = 10.0f * sqrtf(_motor->m.flux_linkage);
+	_motor->m.non_linear_centering_gain = NON_LINEAR_CENTERING_GAIN;
+}
 
   /**
    * @brief 计算电流环 PI 增益及相关控制参数。
@@ -1377,10 +1377,10 @@ void MESC_Slow_IRQ_handler(MESC_motor_typedef *_motor){
 
 float  Square(float x){ return((x)*(x));}
 
-  /**
-   * @brief 慢速控制循环，执行外环控制、指令处理及限制。
-   */
-  void slowLoop(MESC_motor_typedef *_motor) {
+/**
+ * @brief 慢速控制循环，执行外环控制、指令处理及限制
+ */
+void slowLoop(MESC_motor_typedef *_motor) {
 // In this loop, we will fetch the throttle values, and run functions that
 // are critical, but do not need to be executed very often e.g. adjustment
 // for battery voltage change
@@ -1406,7 +1406,7 @@ float  Square(float x){ return((x)*(x));}
 
 	  switch(_motor->ControlMode){
 		  case MOTOR_CONTROL_MODE_TORQUE:
-//Dealt with in APP_NONE
+			//Dealt with in APP_NONE
 			  break;
 		  case MOTOR_CONTROL_MODE_POSITION:
 			  RunPosControl(_motor);
@@ -1631,7 +1631,7 @@ float  Square(float x){ return((x)*(x));}
 
 
 /**
- * @brief 在非驱动状态下通过电压跟踪转子。
+ * @brief 在非驱动状态下通过电压跟踪转子(BEMF启动)
  */
 void MESCTrack(MESC_motor_typedef *_motor) {
     // here we are going to do the clark and park transform of the voltages to
@@ -1872,13 +1872,14 @@ void HallFluxMonitor(MESC_motor_typedef *_motor){
 		_motor->FOC.hall_initialised = 1;
 	}
 }
+
 /**
- * @brief 获取增量式编码器角度。
+ * @brief 获取增量式编码器角度
  */
 void getIncEncAngle(MESC_motor_typedef *_motor){
 	if(_motor->FOC.encoder_polarity_invert){
+		// [s*pole*65536/N_enc*(C-Cz)+θ_offset]%65536
 		_motor->FOC.enc_angle = _motor->m.pole_pairs*(65536-(_motor->FOC.enc_ratio*(uint16_t)_motor->enctimer->Instance->CNT-_motor->FOC.enc_ratio*(uint16_t)_motor->enctimer->Instance->CCR3)) + _motor->FOC.enc_offset;
-
 	}else{
 		_motor->FOC.enc_angle = _motor->m.pole_pairs*((_motor->FOC.enc_ratio*(uint16_t)_motor->enctimer->Instance->CNT-_motor->FOC.enc_ratio*(uint16_t)_motor->enctimer->Instance->CCR3)) + _motor->FOC.enc_offset;
 	}
@@ -1940,7 +1941,7 @@ void SlowStartup(MESC_motor_typedef *_motor){
 
 
 /**
- * @brief 执行最大转矩电流比（MTPA）控制，优化 D/Q 轴电流分配。
+ * @brief 执行最大转矩电流比（MTPA）控制，优化 D/Q 轴电流分配
  */
 void RunMTPA(MESC_motor_typedef *_motor){
 	//Run MTPA (Field weakening seems to have to go in  the fast loop to be stable)
@@ -1987,17 +1988,16 @@ void RunMTPA(MESC_motor_typedef *_motor){
 }
 
 /**
- * @brief 计算电机功率及母线电流。
+ * @brief 计算电机功率及母线电流
  */
 void calculatePower(MESC_motor_typedef *_motor){
-////// Calculate the current power
-		_motor->FOC.currentPower.d = 1.5f*(_motor->FOC.Vdq.d*_motor->FOC.Idq_smoothed.d);
-		_motor->FOC.currentPower.q = 1.5f*(_motor->FOC.Vdq.q*_motor->FOC.Idq_smoothed.q);
-		_motor->FOC.Ibus = (_motor->FOC.currentPower.d + _motor->FOC.currentPower.q) /_motor->Conv.Vbus;
+	_motor->FOC.currentPower.d = 1.5f*(_motor->FOC.Vdq.d*_motor->FOC.Idq_smoothed.d);
+	_motor->FOC.currentPower.q = 1.5f*(_motor->FOC.Vdq.q*_motor->FOC.Idq_smoothed.q);
+	_motor->FOC.Ibus = (_motor->FOC.currentPower.d + _motor->FOC.currentPower.q) /_motor->Conv.Vbus;
 }
 
 /**
- * @brief 协调弱磁电流与 Q 轴电流，限制弱磁状态下的 Q 轴电流。
+ * @brief 协调弱磁电流与 Q 轴电流，限制弱磁状态下的 Q 轴电流
  */
 void LimitFWCurrent(MESC_motor_typedef *_motor){
     //Account for Field weakening current
@@ -2021,16 +2021,18 @@ void LimitFWCurrent(MESC_motor_typedef *_motor){
 }
 
 /**
- * @brief 限制电池功率。
+ * @brief 电压越高，允许的电流越小
  */
 void clampBatteryPower(MESC_motor_typedef *_motor){
 /////// Clamp the max power taken from the battery
 /////// This assumes no MTPA and no FW active. There is no (simple) closed form for FOC with D axis current.
-    _motor->FOC.reqPower = 1.5f*fabsf(_motor->FOC.Vdq.q * _motor->FOC.Idq_prereq.q);
-    float batt_power_max = _motor->m.IBatmax*_motor->Conv.Vbus; //Calculate the max battery power allowed at current voltage
+    _motor->FOC.reqPower = 1.5f*fabsf(_motor->FOC.Vdq.q * _motor->FOC.Idq_prereq.q); // 请求功率
+    float batt_power_max = _motor->m.IBatmax*_motor->Conv.Vbus; // 电池允许的最大功率
     if(batt_power_max > _motor->m.Pmax){
     	batt_power_max = _motor->m.Pmax;		//Replace batt_power with the lower power limit
     }
+
+	// 超过功率上限时，反算 Q 轴电流
     if (_motor->FOC.reqPower > batt_power_max) {
     	if(_motor->FOC.Idq_prereq.q > 0.0f){
     		_motor->FOC.Idq_prereq.q = batt_power_max / (fabsf(_motor->FOC.Vdq.q)*1.5f);
@@ -2039,8 +2041,9 @@ void clampBatteryPower(MESC_motor_typedef *_motor){
     	}
     }
 }
+
 /**
- * @brief 执行后台维护及参数修正。
+ * @brief 执行后台维护及参数修正
  */
 void houseKeeping(MESC_motor_typedef *_motor){
 	////// Unpuc the observer kludge
@@ -2108,9 +2111,9 @@ static void handleThrottleTemperature(MESC_motor_typedef *_motor, float const T,
 	}
 }
 
-float dTmax = 0.0f;
+float dTmax = 0.0f; // 最大的温度超限量
 /**
- * @brief 根据温度执行降额控制。
+ * @brief 温度降额与过温保护
  */
 void ThrottleTemperature(MESC_motor_typedef *_motor){
 	dTmax = 0.0f;
@@ -2127,6 +2130,7 @@ void ThrottleTemperature(MESC_motor_typedef *_motor){
 		handleThrottleTemperature( _motor, _motor->Conv.Motor_T, &dTmax, ERROR_OVERTEMP_MOTOR );
 	}
 
+	// 温度降额系数
 	_motor->FOC.T_rollback = (1.0f-dTmax/(_motor->Raw.MOS_temp.limit.Tmax-_motor->Raw.MOS_temp.limit.Thot));
 	if(_motor->FOC.T_rollback<=0.0f){
 		_motor->FOC.T_rollback = 0.0f;
@@ -2134,12 +2138,14 @@ void ThrottleTemperature(MESC_motor_typedef *_motor){
 	if(_motor->FOC.T_rollback>1.0f){
 		_motor->FOC.T_rollback = 1.0f;
 	}
+
+	// Q 轴电流进行限幅
 	if(_motor->FOC.Idq_prereq.q>(_motor->FOC.T_rollback * _motor->input_vars.max_request_Idq.q)){_motor->FOC.Idq_prereq.q = _motor->FOC.T_rollback * _motor->input_vars.max_request_Idq.q;}
 	if(_motor->FOC.Idq_prereq.q<(_motor->FOC.T_rollback * _motor->input_vars.min_request_Idq.q)){_motor->FOC.Idq_prereq.q = _motor->FOC.T_rollback * _motor->input_vars.min_request_Idq.q;}
 }
 
 /**
- * @brief 处理安全启动条件。
+ * @brief 防飞车
  */
 void safeStart(MESC_motor_typedef *_motor){
 	if((_motor->FOC.Idq_req.q == 0.0f)&&(_motor->FOC.Idq_prereq.q == 0.0f)){
@@ -2153,11 +2159,9 @@ void safeStart(MESC_motor_typedef *_motor){
 	}
 }
 
-
-
 //Speed controller
 /**
- * @brief 执行速度环控制。
+ * @brief 执行速度环控制
  */
 void RunSpeedControl(MESC_motor_typedef *_motor){
 	float speed_error;
@@ -2218,7 +2222,7 @@ TIM_HandleTypeDef _IC_TIMER
 
 uint32_t SRtemp2, SRtemp3;
 /**
- * @brief 处理 PWM 输入捕获，解析输入信号。
+ * @brief 处理 PWM 输入捕获，解析输入信号
  */
 void MESC_IC_IRQ_Handler(MESC_motor_typedef *_motor, uint32_t SR, uint32_t CCR1, uint32_t CCR2){
 #ifdef IC_TIMER_RCPWM
@@ -2276,7 +2280,3 @@ void MESC_IC_IRQ_Handler(MESC_motor_typedef *_motor, uint32_t SR, uint32_t CCR1,
 #endif
 }
 
-
-
-
-  // clang-format on

@@ -30,11 +30,10 @@
 #include "MESCmotor.h"
 
 #include "MESC_MOTOR_DEFAULTS.h"
-// DANGER - Apply defaults before overriding 
 
+// DANGER - Apply defaults before overriding 
 void motor_init( MESC_motor_typedef * motor )
 {
-
 	motor->m.Imax = MAX_MOTOR_PHASE_CURRENT;
 	motor->m.Pmax = DEFAULT_MOTOR_POWER;
 	motor->m.IBatmax = DEFAULT_BATTERY_CURRENT;
@@ -48,5 +47,4 @@ void motor_init( MESC_motor_typedef * motor )
 	motor->m.flux_linkage_max = MAX_FLUX_LINKAGE;
 	motor->m.flux_linkage_gain = FLUX_LINKAGE_GAIN;
 	motor->m.non_linear_centering_gain = NON_LINEAR_CENTERING_GAIN;
-
 }

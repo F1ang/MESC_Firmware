@@ -120,7 +120,7 @@ static void MX_I2C2_Init(void);
 /**
   * @brief  The application entry point.
   * @retval int
-  * 程序入口，完成外设初始化并进入应用流程。
+  * 程序入口，完成外设初始化并进入应用流程
   */
 int main(void)
 {
@@ -253,7 +253,6 @@ HAL_Delay(1);
   HAL_Delay(1000);
   //MotorState = MOTOR_STATE_RUN;
   HAL_Delay(1000);
-
 
 #if 0                                  // INIT FLASH
   while (MotorState == MOTOR_STATE_MEASURING) {

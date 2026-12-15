@@ -76,7 +76,7 @@ if (fluxb < -_motor->FOC.flux_observed) {
 }
 
 /**
- * @brief 运行无感磁链观测器，估算转子电角度。
+ * @brief 运行无感磁链观测器，估算转子电角度
  */
 void MESCfluxobs_run(MESC_motor_typedef *_motor) {
 	//flux_observer_V2(_motor); //For testing comparison, running both at the same time

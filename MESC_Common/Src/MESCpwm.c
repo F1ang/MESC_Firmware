@@ -82,6 +82,7 @@ void MESCpwm_Write(MESC_motor_typedef *_motor) {
 
 	float Vd, Vq;
 
+  // Vd=Vd_bias±V_inj
 	Vd = _motor->FOC.Vdq.d + _motor->HFI.Vd_injectionV;
 	Vq = _motor->FOC.Vdq.q + _motor->HFI.Vq_injectionV;
 
@@ -94,6 +95,7 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
 	//actual utility in doing it. At low speed, there is minimal benefit, and
 	//unstable speed estimation could make it worse.
 	//Presently, this causes issues with openloop iteration, and effectively doubles the speed. TBC
+  // 由于电流采样、FOC 计算、PWM 更新之间存在时间延迟，在高速运行时需要进行一定的角度预测
 	_motor->FOC.FOCAngle = _motor->FOC.FOCAngle + 0.5f*_motor->FOC.PLL_int;
 }
 #endif
@@ -127,6 +129,7 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
     bottom_value = top_value;
     _motor->HighPhase = U;
 
+    // 高占空比相确定=>方便后面设置采样点
     if (_motor->FOC.inverterVoltage[1] > top_value) {
       top_value = _motor->FOC.inverterVoltage[1];
       _motor->HighPhase = V;
@@ -146,7 +149,7 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
     }
 
     switch(_motor->options.pwm_type){
-    case PWM_SVPWM:
+    case PWM_SVPWM: // 零序电压注入量
     	   mid_value = _motor->FOC.PWMmid -
     	                0.5f * _motor->FOC.Vab_to_PWM * (top_value + bottom_value);
 
@@ -160,7 +163,7 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
     	    		(uint16_t)(_motor->FOC.Vab_to_PWM * _motor->FOC.inverterVoltage[2] + mid_value);
 
     	    //Dead time compensation
-    	#ifdef DEADTIME_COMP
+    	#ifdef DEADTIME_COMP // 软件死区补偿
     	    // LICENCE NOTE:
     	    	  // This function deviates slightly from the BSD 3 clause licence.
     	    	  // The work here is entirely original to the MESC FOC project, and not based
@@ -248,7 +251,7 @@ if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.injec
     }//end of pwm type switch
 
 #endif //End of #ifdef STEPPER_MOTOR
-  }
+}
 
 // Here we set all the PWMoutputs to LOW, without triggering the timerBRK,
  // which should only be set by the hardware comparators, in the case of a

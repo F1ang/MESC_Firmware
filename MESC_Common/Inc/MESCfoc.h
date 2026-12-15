@@ -292,7 +292,7 @@ typedef struct MOTORProfile
     float       flux_linkage_gain;
     float       non_linear_centering_gain; //Weber/second
     float 		hall_flux[6][2]; //Weber
-    uint16_t 	hall_table[6][4];  // Lookup table, populated by the getHallTable()
+    uint16_t 	hall_table[6][4];  // 0,起始角度 1,终止角度 2,中间角度 3,扇区宽度
     uint16_t 	enc_counts;
 } MOTORProfile;
 
@@ -417,7 +417,7 @@ typedef struct {
   uint32_t IRQexit;
 
   MESCiq_s didq;
-  int was_last_tracking;
+  int was_last_tracking; // 0,给后续的 HFI 角度闭环辨识参考电流响应 mod_didq
   uint32_t FLrun, VFLrun;
   float PLL_error;
   float PLL_int;
@@ -657,7 +657,7 @@ typedef struct {
 
 typedef struct {
 	HFI_type_e Type;
-	uint16_t inject;
+	uint16_t inject; // 高频注入使能标志
 	uint16_t inject_high_low_now;
 	float Vd_injectionV;
 	float Vq_injectionV;
@@ -665,7 +665,7 @@ typedef struct {
 	float special_injectionVq;
 	float toggle_voltage;
 	float toggle_eHz;
-	float mod_didq;
+	float mod_didq; // 参考高频电流响应模长
 	float Gain;
 	float int_err;
 	float accu;
