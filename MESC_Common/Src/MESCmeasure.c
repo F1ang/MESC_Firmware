@@ -429,7 +429,7 @@ void MESCmeasure_GetHallTable(MESC_motor_typedef *_motor) {
   hallstate = getHallState();
   static int lasthallstate = -1;
   static uint16_t pwm_count = 0;
-  static int anglestep = 5;  // This defines how fast the motor spins
+  static int anglestep = 5;  // 65535*5/65535=5圈(5圈设计=>采样次数=扇区宽度)
   static uint32_t hallangles[7][2];
   static int rollover; // rollover 回绕补偿
   hallstate = _motor->hall.current_hall_state;
@@ -457,22 +457,21 @@ void MESCmeasure_GetHallTable(MESC_motor_typedef *_motor) {
       if (_motor->FOC.FOCAngle < (anglestep)) { // rollover 回绕补偿
         rollover = hallstate;
       }
+
+	  // 当角度旋转到约 159°～165° 时，清除跨界标记
+	  // 避免接近下一次零点之前的高角度采样被错误补偿
       if ((_motor->FOC.FOCAngle < (30000)) &&
           (_motor->FOC.FOCAngle > (29000 - anglestep))) {
         rollover = 0;
       }
       lasthallstate = hallstate;
-      if (rollover == hallstate) {
-        hallangles[hallstate][0] =
-            hallangles[hallstate][0] +
-            (uint32_t)65535;  // Accumulate the angles through the sweep
+
+      if (rollover == hallstate) { // 处理 0°/360° 跨界
+        hallangles[hallstate][0] = hallangles[hallstate][0] + (uint32_t)65535;  // Accumulate the angles through the sweep
       }
 
-      _motor->FOC.FOCAngle =
-          _motor->FOC.FOCAngle + anglestep;  // Increment the angle
-      hallangles[hallstate][0] =
-          hallangles[hallstate][0] +
-          _motor->FOC.FOCAngle;       // 当前霍尔状态下的电角度累加值
+      _motor->FOC.FOCAngle =_motor->FOC.FOCAngle + anglestep;  // Increment the angle
+      hallangles[hallstate][0] = hallangles[hallstate][0] + _motor->FOC.FOCAngle;       // 当前霍尔状态下的电角度累加值
       hallangles[hallstate][1]++;  // 当前霍尔状态下的采样次数
       pwm_count = pwm_count + 1;
     } else if (pwm_count < 65535) {
@@ -480,13 +479,16 @@ void MESCmeasure_GetHallTable(MESC_motor_typedef *_motor) {
         dir = 0;
         rollover = 0;
       }
+
       if ((_motor->FOC.FOCAngle < (12000)) && (hallstate != _motor->hall.last_hall_state)) {
         rollover = hallstate;
       }
+
       if ((_motor->FOC.FOCAngle < (65535)) &&
           (_motor->FOC.FOCAngle > (65535 - anglestep))) {
         rollover = 0;
       }
+
       lasthallstate = hallstate;
       if (rollover == hallstate) {
         hallangles[hallstate][0] =
@@ -503,6 +505,7 @@ void MESCmeasure_GetHallTable(MESC_motor_typedef *_motor) {
       pwm_count = pwm_count + 1;
     }
   }
+
   if (pwm_count == 65535) {
     MESCpwm_generateBreak(_motor);  // Debugging
     for (int i = 1; i < 7; i++) {
@@ -511,12 +514,14 @@ void MESCmeasure_GetHallTable(MESC_motor_typedef *_motor) {
         hallangles[i][0] = hallangles[i][0] - 65535;
       }
     }
+
     for (int i = 0; i < 6; i++) {
-          _motor->m.hall_table[i][2] = hallangles[i + 1][0]; // 中心
-          _motor->m.hall_table[i][3] = hallangles[i + 1][1]; // 扇区宽度
-          _motor->m.hall_table[i][0] = _motor->m.hall_table[i][2]-_motor->m.hall_table[i][3]/2; // 起始
-          _motor->m.hall_table[i][1] = _motor->m.hall_table[i][2]+_motor->m.hall_table[i][3]/2; // 终止
+          _motor->m.hall_table[i][2] = hallangles[i + 1][0]; // 1、中心
+          _motor->m.hall_table[i][3] = hallangles[i + 1][1]; // 2、扇区宽度(5圈设计=>采样次数=扇区宽度)
+          _motor->m.hall_table[i][0] = _motor->m.hall_table[i][2]-_motor->m.hall_table[i][3]/2; // 3、起始
+          _motor->m.hall_table[i][1] = _motor->m.hall_table[i][2]+_motor->m.hall_table[i][3]/2; // 4、终止
     }
+
     _motor->MotorState = MOTOR_STATE_TRACKING;
     _motor->FOC.Idq_req.d = 0;
     _motor->FOC.Idq_req.q = 0;
@@ -529,6 +534,12 @@ void MESCmeasure_GetHallTable(MESC_motor_typedef *_motor) {
 static volatile int dp_periods = 6;
 /**
  * @brief 执行双脉冲测试相关处理
+ *  ├── MOSFET选型验证
+    ├── 栅极电阻优化
+    ├── 死区时间验证
+    ├── 电压过冲与振铃测试
+    ├── 开关损耗评估
+    └── PCB寄生电感评估
  */
 void MESCmeasure_DoublePulseTest(MESC_motor_typedef *_motor) {
 	static int dp_counter;

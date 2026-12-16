@@ -1671,95 +1671,100 @@ void MESCTrack(MESC_motor_typedef *_motor) {
   float IacalcDS, IbcalcDS, VacalcDS, VbcalcDS, VdcalcDS, VqcalcDS, FLaDS, FLbDS, FLaDSErr, FLbDSErr;
   uint16_t angleDS, angleErrorDSENC, angleErrorPhaseSENC, angleErrorPhaseDS, countdown_cycles;
 
-  /**
-   * @brief 执行特定短路制动控制，用于无相电压传感器时的旋转电机启动。
-   */
-  void deadshort(MESC_motor_typedef *_motor){
-	  // LICENCE NOTE:
-	  // This function deviates slightly from the BSD 3 clause licence.
-	  // The work here is entirely original to the MESC FOC project, and not based
-	  // on any appnotes, or borrowed from another project. This work is free to
-	  // use, as granted in BSD 3 clause, with the exception that this note must
-	  // be included in where this code is implemented/modified to use your
-	  // variable names, structures containing variables or other minor
-	  // rearrangements in place of the original names I have chosen, and credit
-	  // to David Molony as the original author must be noted.
+/**
+ * @brief 执行特定短路制动控制，用于无相电压传感器时的旋转电机启动(顺逆风启动)
+ * 本质是利用电机绕组电感，将无法直接测量的反电动势转换为可测量的电流
+ */
+void deadshort(MESC_motor_typedef *_motor){
+	// LICENCE NOTE:
+	// This function deviates slightly from the BSD 3 clause licence.
+	// The work here is entirely original to the MESC FOC project, and not based
+	// on any appnotes, or borrowed from another project. This work is free to
+	// use, as granted in BSD 3 clause, with the exception that this note must
+	// be included in where this code is implemented/modified to use your
+	// variable names, structures containing variables or other minor
+	// rearrangements in place of the original names I have chosen, and credit
+	// to David Molony as the original author must be noted.
 
-	  //This "deadshort " function is an original idea (who knows, someone may have had it before) for finding the rotor angle
-	  //Concept is that when starting from spinning with no phase sensors or encoder, you need to know the angle and the voltages.
-	  //To achieve this, we simply short out the motor for a PWM period and allow the current to build up.
-	  //We can then calculate the voltage from V=Ldi/dt in the alpha beta reference frame
-	  //We can calculate the angle from the atan2 of the alpha beta voltages
-	  //With this angle, we can get Vd and Vq for preloading the PI controllers
-	  //We can also preload the flux observer with motor.motorflux*sin and motor.motorflux*cos terms
-
+	//This "deadshort " function is an original idea (who knows, someone may have had it before) for finding the rotor angle
+	//Concept is that when starting from spinning with no phase sensors or encoder, you need to know the angle and the voltages.
+	//To achieve this, we simply short out the motor for a PWM period and allow the current to build up.
+	//We can then calculate the voltage from V=Ldi/dt in the alpha beta reference frame
+	//We can calculate the angle from the atan2 of the alpha beta voltages
+	//With this angle, we can get Vd and Vq for preloading the PI controllers
+	//We can also preload the flux observer with motor.motorflux*sin and motor.motorflux*cos terms
 	static uint16_t countdown = 10;
 
-	  		if(countdown == 1||(((_motor->FOC.Iab.a*_motor->FOC.Iab.a+_motor->FOC.Iab.b*_motor->FOC.Iab.b)>DEADSHORT_CURRENT*DEADSHORT_CURRENT)&&countdown<9))
-	  				{
-	  					//Need to collect the ADC currents here
-	  					MESCpwm_generateBreak(_motor);
-	  					//Calculate the voltages in the alpha beta phase...
-	  					IacalcDS = _motor->FOC.Iab.a;
-	  					IbcalcDS = _motor->FOC.Iab.b;
-	  					VacalcDS = -_motor->m.L_D*_motor->FOC.Iab.a/((9.0f-(float)countdown)*_motor->FOC.pwm_period);
-	  					VbcalcDS = -_motor->m.L_D*_motor->FOC.Iab.b/((9.0f-(float)countdown)*_motor->FOC.pwm_period);
-	  					//Calculate the phase angle
-	  					//TEST LINE angleDS = (uint16_t)(32768.0f + 10430.0f * fast_atan2(VbcalcDS, VacalcDS)) - 32768;// +16384;
+	// 强制结束短接，计算并进入 RUN
+	if(countdown == 1||(((_motor->FOC.Iab.a*_motor->FOC.Iab.a+_motor->FOC.Iab.b*_motor->FOC.Iab.b)>DEADSHORT_CURRENT*DEADSHORT_CURRENT)&&countdown<9))
+	{
+		//Need to collect the ADC currents here
+		MESCpwm_generateBreak(_motor);
+		//Calculate the voltages in the alpha beta phase...
+		IacalcDS = _motor->FOC.Iab.a;
+		IbcalcDS = _motor->FOC.Iab.b;
+		
+		// 预加载电流 PI 控制器
+		VacalcDS = -_motor->m.L_D*_motor->FOC.Iab.a/((9.0f-(float)countdown)*_motor->FOC.pwm_period);
+		VbcalcDS = -_motor->m.L_D*_motor->FOC.Iab.b/((9.0f-(float)countdown)*_motor->FOC.pwm_period);
+		//Calculate the phase angle
+		//TEST LINE angleDS = (uint16_t)(32768.0f + 10430.0f * fast_atan2(VbcalcDS, VacalcDS)) - 32768;// +16384;
 
-	  					 angleDS = (uint16_t)(32768.0f + 10430.0f * fast_atan2(VbcalcDS, VacalcDS)) - 32768 -16384;
-	  					//Shifting by 1/4 erev does not work for going backwards. Need to rethink.
-	  					//Problem is, depending on motor direction, the sign of the voltage generated swaps for the same rotor position.
-	  					//The atan2(flux linkages) is stable under this regime, but the same for voltage is not.
-	  					_motor->FOC.FOCAngle = angleDS;//
-	  					sin_cos_fast(_motor->FOC.FOCAngle, &_motor->FOC.sincosangle.sin, &_motor->FOC.sincosangle.cos);
+		angleDS = (uint16_t)(32768.0f + 10430.0f * fast_atan2(VbcalcDS, VacalcDS)) - 32768 -16384;
+		//Shifting by 1/4 erev does not work for going backwards. Need to rethink.
+		//Problem is, depending on motor direction, the sign of the voltage generated swaps for the same rotor position.
+		//The atan2(flux linkages) is stable under this regime, but the same for voltage is not.
+		_motor->FOC.FOCAngle = angleDS;//
+		sin_cos_fast(_motor->FOC.FOCAngle, &_motor->FOC.sincosangle.sin, &_motor->FOC.sincosangle.cos);
 
-	  					//Park transform it to get VdVq
-	  					VdcalcDS = _motor->FOC.sincosangle.cos * VacalcDS +
-	  				                      _motor->FOC.sincosangle.sin * VbcalcDS;
-	  					VqcalcDS = _motor->FOC.sincosangle.cos * VbcalcDS -
-	  				                      _motor->FOC.sincosangle.sin * VacalcDS;
-	  					//Preloading the observer
-	  					FLaDS = _motor->FOC.flux_observed*_motor->FOC.sincosangle.cos;
-	  					FLbDS = _motor->FOC.flux_observed*_motor->FOC.sincosangle.sin;
-	  		//Angle Errors for debugging
-	  					angleErrorDSENC = angleDS-_motor->FOC.enc_angle;
-	  		//Do actual preloading
-	  					_motor->FOC.flux_a = FLaDS;
-	  					_motor->FOC.flux_b = FLbDS;
-	  					_motor->FOC.Ia_last = 0.0f;
-	  					_motor->FOC.Ib_last = 0.0f;
-	  					_motor->FOC.Idq_int_err.d = VdcalcDS;
-	  					_motor->FOC.Idq_int_err.q = VqcalcDS;
-	  		//Next PWM cycle it  will jump to running state,
-	  					MESCFOC(_motor);
-	  					countdown_cycles = 9-countdown;
-	  					countdown = 1;
-	  		}
-	  		if(countdown > 10){
-	  			MESCpwm_generateBreak(_motor);
-	  			_motor->mtimer->Instance->CCR1 = 50;
-	  			_motor->mtimer->Instance->CCR2 = 50;
-	  			_motor->mtimer->Instance->CCR3 = 50;
-	  			//Preload the timer at mid
-	  		}
-	  		if(countdown <= 10 && countdown>1 ){
-	  			_motor->mtimer->Instance->CCR1 = 50;
-	  			_motor->mtimer->Instance->CCR2 = 50;
-	  			_motor->mtimer->Instance->CCR3 = 50;
-	  			MESCpwm_generateEnable(_motor);
-	  		}
-	  		if(countdown == 1 ){
-					countdown = 15; //We need at least a few cycles for the current to relax
-									//to zero in case of rapid switching between states
-  					_motor->MotorState = MOTOR_STATE_RUN;
+		//Park transform it to get VdVq
+		VdcalcDS = _motor->FOC.sincosangle.cos * VacalcDS +
+							_motor->FOC.sincosangle.sin * VbcalcDS;
+		VqcalcDS = _motor->FOC.sincosangle.cos * VbcalcDS -
+							_motor->FOC.sincosangle.sin * VacalcDS;
 
-	  		}
-	  		countdown--;
-  }
+		// 预加载磁链观测器
+		FLaDS = _motor->FOC.flux_observed*_motor->FOC.sincosangle.cos;
+		FLbDS = _motor->FOC.flux_observed*_motor->FOC.sincosangle.sin;
+//Angle Errors for debugging
+		angleErrorDSENC = angleDS-_motor->FOC.enc_angle;
+//Do actual preloading
+		_motor->FOC.flux_a = FLaDS;
+		_motor->FOC.flux_b = FLbDS;
+		_motor->FOC.Ia_last = 0.0f;
+		_motor->FOC.Ib_last = 0.0f;
+		_motor->FOC.Idq_int_err.d = VdcalcDS;
+		_motor->FOC.Idq_int_err.q = VqcalcDS;
+//Next PWM cycle it  will jump to running state,
+		MESCFOC(_motor);
+		countdown_cycles = 9-countdown;
+		countdown = 1;
+	}
 
-  uint8_t pkt_crc8(uint8_t crc/*CRC_SEED=0xFF*/, uint8_t *data, uint8_t length)
-  {
+	if(countdown > 10){ // 	PWM Break，等待电流衰减
+		MESCpwm_generateBreak(_motor);
+		_motor->mtimer->Instance->CCR1 = 50;
+		_motor->mtimer->Instance->CCR2 = 50;
+		_motor->mtimer->Instance->CCR3 = 50;
+	}
+
+	if(countdown <= 10 && countdown>1 ){ // 设置三相 CCR=50，使能 PWM(等效导通下管)
+		_motor->mtimer->Instance->CCR1 = 50;
+		_motor->mtimer->Instance->CCR2 = 50;
+		_motor->mtimer->Instance->CCR3 = 50;
+		MESCpwm_generateEnable(_motor);
+	}
+
+	if(countdown == 1 ){
+		countdown = 15; //We need at least a few cycles for the current to relax
+						//to zero in case of rapid switching between states
+		_motor->MotorState = MOTOR_STATE_RUN;
+	}
+	countdown--;
+}
+
+uint8_t pkt_crc8(uint8_t crc/*CRC_SEED=0xFF*/, uint8_t *data, uint8_t length)
+{
       int16_t i, bit;
 
       for (i = 0; i < length; i++)
@@ -1793,16 +1798,16 @@ void MESCTrack(MESC_motor_typedef *_motor) {
   	uint16_t angle;
   	int16_t speed;
   	uint16_t revolutions;
-  };
+};
 
-  typedef struct SamplePacket SamplePacket;
-	  SamplePacket pkt;
+typedef struct SamplePacket SamplePacket;
+	SamplePacket pkt;
 
-  /**
-   * @brief 读取 TLE5012 编码器数据。
-   */
-  void tle5012(MESC_motor_typedef *_motor)
-  {
+/**
+ * @brief 读取 TLE5012 编码器数据
+ */
+void tle5012(MESC_motor_typedef *_motor)
+{
 #ifdef USE_SPI_ENCODER
 	  uint16_t const len = sizeof(pkt) / sizeof(uint16_t);
 	  uint16_t reg = (UINT16_C(  1) << 15) /* RW=Read */
@@ -1850,19 +1855,18 @@ void MESCTrack(MESC_motor_typedef *_motor) {
       HAL_GPIO_WritePin(GPIOB, GPIO_PIN_8, GPIO_PIN_SET);
       pkt.revolutions = pkt.revolutions&0b0000000111111111;
 #endif
-  }
-
-
-
+}
 
 /**
- * @brief 监测各霍尔状态对应的磁链。
+ * @brief 监测各霍尔状态对应的磁链
+ * 学习并记录六个霍尔扇区对应的 α、β 轴磁链分量，用于 低速启动 时预加载磁链观测器
  */
 void HallFluxMonitor(MESC_motor_typedef *_motor){
 	if(fabsf(_motor->FOC.Vdq.q)>MIN_HALL_FLUX_VOLTS){ //Are we actually spinning at a reasonable pace?
 		if((_motor->hall.current_hall_state>0)&&(_motor->hall.current_hall_state<7)){
+			// 六个霍尔状态<-->磁链
 			_motor->m.hall_flux[_motor->hall.current_hall_state - 1][0] = 	0.999f*_motor->m.hall_flux[_motor->hall.current_hall_state - 1][0] +
-																			0.001f*_motor->FOC.flux_a;
+																			0.001f*_motor->FOC.flux_a; // 一阶低通滤波（指数移动平均）
 			//take a slow average of the alpha flux linked and store it for later preloading
 			//the observer during very low speed conditions. There is a slight bias towards
 			//later values of flux linked, which is probably good.
@@ -1885,8 +1889,8 @@ void getIncEncAngle(MESC_motor_typedef *_motor){
 	}
 }
 
+// 记录电机实时运行数据，并通过环形缓冲区循环存储采样结果
 void  logVars(MESC_motor_typedef *_motor){
-
 	_motor->logging.Vbus[_motor->logging.current_sample] = _motor->Conv.Vbus;
 	_motor->logging.Iu[_motor->logging.current_sample] = _motor->Conv.Iu;
 	_motor->logging.Iv[_motor->logging.current_sample] = _motor->Conv.Iv;
@@ -1904,31 +1908,28 @@ void  logVars(MESC_motor_typedef *_motor){
 	}
 }
 
-
-
-
-
-
 /**
- * @brief 处理启动策略。
+ * @brief 辅助启动策略
+ * 解决无感磁链观测器在零速、低速时角度估算不可靠
  */
 void SlowStartup(MESC_motor_typedef *_motor){
 	switch(_motor->SLStartupSensor){
-	case STARTUP_SENSOR_HALL:
+	case STARTUP_SENSOR_HALL: // 霍尔传感器辅助启动
+		// 反电动势低于切换阈值
 		if((fabsf(_motor->FOC.Vdq.q-_motor->m.R*_motor->FOC.Idq_smoothed.q)<_motor->FOC.hall_transition_V)&&(_motor->FOC.hall_initialised)&&(_motor->hall.current_hall_state>0)&&(_motor->hall.current_hall_state<7)){
 				_motor->FOC.hall_start_now = 1;
 		}else if((fabsf(_motor->FOC.Vdq.q-_motor->m.R*_motor->FOC.Idq_smoothed.q)>_motor->FOC.hall_transition_V+2.0f)||(_motor->hall.current_hall_state<1)||(_motor->hall.current_hall_state>6)){
 			_motor->FOC.hall_start_now = 0;
 		}
 		break;
-	case STARTUP_SENSOR_PWM_ENCODER:
+	case STARTUP_SENSOR_PWM_ENCODER: // 编码器辅助启动
 		if((fabsf(_motor->FOC.Vdq.q-_motor->m.R*_motor->FOC.Idq_smoothed.q)<_motor->FOC.hall_transition_V)&&(_motor->FOC.encoder_OK)){
 				_motor->FOC.enc_start_now = 1;
 		}else if((fabsf(_motor->FOC.Vdq.q-_motor->m.R*_motor->FOC.Idq_smoothed.q)>_motor->FOC.hall_transition_V+2.0f)||!(_motor->FOC.encoder_OK)){
 			_motor->FOC.enc_start_now = 0;
 		}
 		break;
-	case STARTUP_SENSOR_HFI:
+	case STARTUP_SENSOR_HFI: // 高频注入辅助启动
 		MESChfi_Slow(_motor);
 		break;
 	default: //We are not using a startup mechanism
@@ -1938,7 +1939,6 @@ void SlowStartup(MESC_motor_typedef *_motor){
 	}
 
 }
-
 
 /**
  * @brief 执行最大转矩电流比（MTPA）控制，优化 D/Q 轴电流分配
