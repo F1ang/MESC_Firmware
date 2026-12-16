@@ -11,42 +11,46 @@
 /**
  * @brief 初始化在线电阻、电感参数观测模块。
  */
-void MESClrobs_Init(MESC_motor_typedef *_motor){
-	_motor->lrobs.plusminus = 1;
+void MESClrobs_Init(MESC_motor_typedef *_motor)
+{
+    _motor->lrobs.plusminus = 1;
 }
 
-  //LR observer. WIP function that works by injecting a
-  //low frequency Id signal into the PID input and observing the change in Vd and Vq
-  //Does not work too well, requires some care in use.
-  //Original work to MESC project.
+// LR observer. WIP function that works by injecting a
+// low frequency Id signal into the PID input and observing the change in Vd and Vq
+// Does not work too well, requires some care in use.
+// Original work to MESC project.
 
- /**
-  * @brief 执行在线电阻、电感参数观测处理。
-  */
- void MESClrobs_Run(MESC_motor_typedef *_motor){
-	 if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.inject ==0)){
+/**
+ * @brief 执行在线电阻、电感参数观测处理。
+ */
+void MESClrobs_Run(MESC_motor_typedef *_motor)
+{
+    if ((fabsf(_motor->FOC.eHz) > 0.005f * _motor->FOC.pwm_frequency) && (_motor->HFI.inject == 0)) {
 
-		  _motor->lrobs.R_observer = (_motor->lrobs.Vd_obs_high_filt-_motor->lrobs.Vd_obs_low_filt)/(2.0f*LR_OBS_CURRENT);
-		  _motor->lrobs.L_observer = (_motor->lrobs.Vq_obs_high_filt-_motor->lrobs.Vq_obs_low_filt-6.28f*(_motor->FOC.eHz-_motor->lrobs.Last_eHz)*_motor->FOC.flux_observed)/(2.0f*LR_OBS_CURRENT*6.28f*_motor->FOC.eHz);
+        _motor->lrobs.R_observer = (_motor->lrobs.Vd_obs_high_filt - _motor->lrobs.Vd_obs_low_filt) / (2.0f * LR_OBS_CURRENT);
+        _motor->lrobs.L_observer = (_motor->lrobs.Vq_obs_high_filt - _motor->lrobs.Vq_obs_low_filt -
+                                    6.28f * (_motor->FOC.eHz - _motor->lrobs.Last_eHz) * _motor->FOC.flux_observed) /
+                                   (2.0f * LR_OBS_CURRENT * 6.28f * _motor->FOC.eHz);
 
-		  if(_motor->lrobs.plusminus==1){
-				_motor->lrobs.plusminus = -1;
-				_motor->lrobs.Vd_obs_low_filt = _motor->lrobs.Vd_obs_low/_motor->lrobs.LR_collect_count;
-				_motor->lrobs.Vq_obs_low_filt = _motor->lrobs.Vq_obs_low/_motor->lrobs.LR_collect_count;
-				_motor->FOC.Idq_req.d = _motor->FOC.Idq_req.d+1.0f*LR_OBS_CURRENT;
-				_motor->lrobs.Vd_obs_low = 0;
-				_motor->lrobs.Vq_obs_low = 0;
-		  }else if(_motor->lrobs.plusminus == -1){
-				_motor->lrobs.plusminus = 1;
-				_motor->lrobs.Vd_obs_high_filt = _motor->lrobs.Vd_obs_high/_motor->lrobs.LR_collect_count;
-				_motor->lrobs.Vq_obs_high_filt = _motor->lrobs.Vq_obs_high/_motor->lrobs.LR_collect_count;
-				_motor->FOC.Idq_req.d = _motor->FOC.Idq_req.d-1.0f*LR_OBS_CURRENT;
-				_motor->lrobs.Vd_obs_high = 0;
-				_motor->lrobs.Vq_obs_high = 0;
-		  }
-		_motor->lrobs.Last_eHz = _motor->FOC.eHz;
-		_motor->lrobs.LR_collect_count = 0; //Reset this after doing the calcs
-	  }
+        if (_motor->lrobs.plusminus == 1) {
+            _motor->lrobs.plusminus = -1;
+            _motor->lrobs.Vd_obs_low_filt = _motor->lrobs.Vd_obs_low / _motor->lrobs.LR_collect_count;
+            _motor->lrobs.Vq_obs_low_filt = _motor->lrobs.Vq_obs_low / _motor->lrobs.LR_collect_count;
+            _motor->FOC.Idq_req.d = _motor->FOC.Idq_req.d + 1.0f * LR_OBS_CURRENT;
+            _motor->lrobs.Vd_obs_low = 0;
+            _motor->lrobs.Vq_obs_low = 0;
+        } else if (_motor->lrobs.plusminus == -1) {
+            _motor->lrobs.plusminus = 1;
+            _motor->lrobs.Vd_obs_high_filt = _motor->lrobs.Vd_obs_high / _motor->lrobs.LR_collect_count;
+            _motor->lrobs.Vq_obs_high_filt = _motor->lrobs.Vq_obs_high / _motor->lrobs.LR_collect_count;
+            _motor->FOC.Idq_req.d = _motor->FOC.Idq_req.d - 1.0f * LR_OBS_CURRENT;
+            _motor->lrobs.Vd_obs_high = 0;
+            _motor->lrobs.Vq_obs_high = 0;
+        }
+        _motor->lrobs.Last_eHz = _motor->FOC.eHz;
+        _motor->lrobs.LR_collect_count = 0; // Reset this after doing the calcs
+    }
 #if 0
 	  	float Rerror = R_observer-_motor->m.R;
 	  	float Lerror = L_observer-_motor->m.L_D;
@@ -70,16 +74,17 @@ void MESClrobs_Init(MESC_motor_typedef *_motor){
 /**
  * @brief 采集在线电阻、电感观测所需的数据。
  */
-void MESClrobs_Collect(MESC_motor_typedef *_motor){
-	_motor->lrobs.LR_collect_count++;
-	if((fabsf(_motor->FOC.eHz)>0.005f*_motor->FOC.pwm_frequency)&&(_motor->HFI.inject ==0)){
-		if(_motor->lrobs.plusminus==1){
-			_motor->lrobs.Vd_obs_low = _motor->lrobs.Vd_obs_low + _motor->FOC.Vdq.d;
-			_motor->lrobs.Vq_obs_low = _motor->lrobs.Vq_obs_low + _motor->FOC.Vdq.q;
-		}
-		if(_motor->lrobs.plusminus == -1){
-			_motor->lrobs.Vd_obs_high = _motor->lrobs.Vd_obs_high + _motor->FOC.Vdq.d;
-			_motor->lrobs.Vq_obs_high = _motor->lrobs.Vq_obs_high + _motor->FOC.Vdq.q;
-		}
-	}
+void MESClrobs_Collect(MESC_motor_typedef *_motor)
+{
+    _motor->lrobs.LR_collect_count++;
+    if ((fabsf(_motor->FOC.eHz) > 0.005f * _motor->FOC.pwm_frequency) && (_motor->HFI.inject == 0)) {
+        if (_motor->lrobs.plusminus == 1) {
+            _motor->lrobs.Vd_obs_low = _motor->lrobs.Vd_obs_low + _motor->FOC.Vdq.d;
+            _motor->lrobs.Vq_obs_low = _motor->lrobs.Vq_obs_low + _motor->FOC.Vdq.q;
+        }
+        if (_motor->lrobs.plusminus == -1) {
+            _motor->lrobs.Vd_obs_high = _motor->lrobs.Vd_obs_high + _motor->FOC.Vdq.d;
+            _motor->lrobs.Vq_obs_high = _motor->lrobs.Vq_obs_high + _motor->FOC.Vdq.q;
+        }
+    }
 }

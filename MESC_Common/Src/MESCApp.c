@@ -42,126 +42,127 @@
 #include "stm32fxxx_hal.h"
 
 typedef struct {
-	uint32_t reverseState;
-	uint32_t sidestandState;
-	uint32_t brakeState;
+    uint32_t reverseState;
+    uint32_t sidestandState;
+    uint32_t brakeState;
 
-}Vehicle_s;
+} Vehicle_s;
 
 Vehicle_s vehicle;
 
 /////Macros to read inputs
 
 #ifdef REVERSE_GPIO
-	#define getReverseState(...) ((REVERSE_GPIO->IDR >> (REVERSE_IONO)) & 0x1)
+#define getReverseState(...) ((REVERSE_GPIO->IDR >> (REVERSE_IONO)) & 0x1)
 #else
-	#define getReverseState(...) (1) //Default forward
+#define getReverseState(...) (1) // Default forward
 #endif
 
 #ifdef SIDESTAND_GPIO
-	#define getSidestandState(...) ((SIDESTAND_GPIO->IDR >> (SIDESTAND_IONO)) & 0x1)
+#define getSidestandState(...) ((SIDESTAND_GPIO->IDR >> (SIDESTAND_IONO)) & 0x1)
 #else
-	#define getSidestandState(...) (1) //Default sidestand up, vehicle moves
+#define getSidestandState(...) (1) // Default sidestand up, vehicle moves
 #endif
 
 #ifdef BRAKE_GPIO
-	#define getBrakeState(...) ((BRAKE_GPIO->IDR >> (BRAKE_IONO)) & 0x1)
+#define getBrakeState(...) ((BRAKE_GPIO->IDR >> (BRAKE_IONO)) & 0x1)
 #else
-	#define getBrakeState(...) (1) //Default no brake, vehicle moves
+#define getBrakeState(...) (1) // Default no brake, vehicle moves
 #endif
 
 uint32_t vehicle_state = VEHICLE_IDLE;
 uint32_t vehicle_direction = VEHICLE_FORWARD;
-uint32_t debounce(uint32_t var, uint32_t input){
-	if((var>0) && (!input)){
-		 var = var-1;
-	}else if(var == 0){
-		var = 100; //Reset it to far from the threshold
-	}else if((var<100)){
-		var = var+1;
-	}
-	return var;
+uint32_t debounce(uint32_t var, uint32_t input)
+{
+    if ((var > 0) && (!input)) {
+        var = var - 1;
+    } else if (var == 0) {
+        var = 100; // Reset it to far from the threshold
+    } else if ((var < 100)) {
+        var = var + 1;
+    }
+    return var;
 }
 /**
  * @brief 处理基础应用控制指令。
  */
-void No_app(MESC_motor_typedef *_motor){
-	//Sum the inputs
-	  //We just scale and sum the input current requests
-	  _motor->FOC.Idq_prereq.q = 	_motor->input_vars.UART_req +
-	  	  	  	  	  	  	  	  	_motor->input_vars.max_request_Idq.q * (_motor->input_vars.ADC1_req + _motor->input_vars.ADC2_req +
-	  	  	  	  	  	  	  	  	_motor->input_vars.RCPWM_req + _motor->input_vars.ADC12_diff_req +
-									_motor->input_vars.remote_ADC1_req + _motor->input_vars.remote_ADC2_req );
+void No_app(MESC_motor_typedef *_motor)
+{
+    // Sum the inputs
+    // We just scale and sum the input current requests
+    _motor->FOC.Idq_prereq.q = _motor->input_vars.UART_req +
+                               _motor->input_vars.max_request_Idq.q *
+                                   (_motor->input_vars.ADC1_req + _motor->input_vars.ADC2_req + _motor->input_vars.RCPWM_req +
+                                    _motor->input_vars.ADC12_diff_req + _motor->input_vars.remote_ADC1_req + _motor->input_vars.remote_ADC2_req);
 
-	  //Clamp the Q component; d component is not directly requested
-	  _motor->FOC.Idq_prereq.q = clamp(_motor->FOC.Idq_prereq.q, _motor->input_vars.min_request_Idq.q, _motor->input_vars.max_request_Idq.q);
+    // Clamp the Q component; d component is not directly requested
+    _motor->FOC.Idq_prereq.q = clamp(_motor->FOC.Idq_prereq.q, _motor->input_vars.min_request_Idq.q, _motor->input_vars.max_request_Idq.q);
 }
 
 /**
  * @brief 执行车辆应用控制。
  */
-void Vehicle_app(MESC_motor_typedef *_motor){
-	//Sum the inputs
-	  //We just scale and sum the input current requests
-	  _motor->FOC.Idq_prereq.q = 	_motor->input_vars.UART_req +
-	  	  	  	  	  	  	  	  	_motor->input_vars.max_request_Idq.q * (_motor->input_vars.ADC1_req + _motor->input_vars.ADC2_req +
-	  	  	  	  	  	  	  	  	_motor->input_vars.RCPWM_req + _motor->input_vars.ADC12_diff_req +
-									_motor->input_vars.remote_ADC1_req + _motor->input_vars.remote_ADC2_req );
+void Vehicle_app(MESC_motor_typedef *_motor)
+{
+    // Sum the inputs
+    // We just scale and sum the input current requests
+    _motor->FOC.Idq_prereq.q = _motor->input_vars.UART_req +
+                               _motor->input_vars.max_request_Idq.q *
+                                   (_motor->input_vars.ADC1_req + _motor->input_vars.ADC2_req + _motor->input_vars.RCPWM_req +
+                                    _motor->input_vars.ADC12_diff_req + _motor->input_vars.remote_ADC1_req + _motor->input_vars.remote_ADC2_req);
 
-	  //Clamp the Q component; d component is not directly requested
-	  _motor->FOC.Idq_prereq.q = clamp(_motor->FOC.Idq_prereq.q, _motor->input_vars.min_request_Idq.q, _motor->input_vars.max_request_Idq.q);
-	  vehicle.sidestandState = getSidestandState();
+    // Clamp the Q component; d component is not directly requested
+    _motor->FOC.Idq_prereq.q = clamp(_motor->FOC.Idq_prereq.q, _motor->input_vars.min_request_Idq.q, _motor->input_vars.max_request_Idq.q);
+    vehicle.sidestandState = getSidestandState();
 #ifdef MOMENTARY_REV
-//	  vehicle.reverseState = getReverseState();
-	  vehicle.reverseState = debounce(vehicle.reverseState, getReverseState());
-	  if((!vehicle.reverseState)&&(fabsf(_motor->FOC.Idq_prereq.q)<5.0f)){
-		  vehicle_direction = vehicle_direction+1;
-		  vehicle_direction = vehicle_direction & 0x1;
-	  }
-	  if(vehicle_direction){
-		  //Nothing
-	  }else{
-		  _motor->FOC.Idq_prereq.q *= -1.0f;
-	  }
+    //	  vehicle.reverseState = getReverseState();
+    vehicle.reverseState = debounce(vehicle.reverseState, getReverseState());
+    if ((!vehicle.reverseState) && (fabsf(_motor->FOC.Idq_prereq.q) < 5.0f)) {
+        vehicle_direction = vehicle_direction + 1;
+        vehicle_direction = vehicle_direction & 0x1;
+    }
+    if (vehicle_direction) {
+        // Nothing
+    } else {
+        _motor->FOC.Idq_prereq.q *= -1.0f;
+    }
 #else
-	  vehicle.reverseState = getReverseState();
-	  if(vehicle.reverseState == 0){
-		  _motor->FOC.Idq_prereq.q *= -1.0f;
-	  }
+    vehicle.reverseState = getReverseState();
+    if (vehicle.reverseState == 0) {
+        _motor->FOC.Idq_prereq.q *= -1.0f;
+    }
 #endif
-	  vehicle.brakeState = getBrakeState();
+    vehicle.brakeState = getBrakeState();
 
-/////////////////////////////Vehicle State Machine
-	switch(vehicle_state){
-	case VEHICLE_IDLE:
-		_motor->key_bits |= APP_KEY; //Set the bit; lock the motor from current
-		//HACK
-		vehicle_state = VEHICLE_DRIVE; //Move direct to drive for testing, otherwise it will lock the vehicle...
-//Add state machine logics
-		break;
-	case VEHICLE_PARKED:
-		_motor->key_bits |= APP_KEY; //Set the bit; lock the motor from current
-//Add state machine logics
+    /////////////////////////////Vehicle State Machine
+    switch (vehicle_state) {
+    case VEHICLE_IDLE:
+        _motor->key_bits |= APP_KEY; // Set the bit; lock the motor from current
+        // HACK
+        vehicle_state = VEHICLE_DRIVE; // Move direct to drive for testing, otherwise it will lock the vehicle...
+        // Add state machine logics
+        break;
+    case VEHICLE_PARKED:
+        _motor->key_bits |= APP_KEY; // Set the bit; lock the motor from current
+        // Add state machine logics
 
-		break;
-	case VEHICLE_DRIVE:
-		_motor->key_bits &= ~APP_KEY; //Clear the bit; allow motor current
-//Add state machine logics
+        break;
+    case VEHICLE_DRIVE:
+        _motor->key_bits &= ~APP_KEY; // Clear the bit; allow motor current
+        // Add state machine logics
 
-		break;
-	case VEHICLE_x:
-		break;
-	case VEHICLE_y:
-		break;
-	default:
-		handleError(_motor,ERROR_APP);
-		_motor->key_bits |= APP_KEY; //Set the bit; lock the motor from current
-	}
+        break;
+    case VEHICLE_x:
+        break;
+    case VEHICLE_y:
+        break;
+    default:
+        handleError(_motor, ERROR_APP);
+        _motor->key_bits |= APP_KEY; // Set the bit; lock the motor from current
+    }
 
-//	_motor->key_bits;
+    //	_motor->key_bits;
 
-// 	_motor->key_bits |= APP_KEY; Set the bit; lock the motor from current
-//	_motor->key_bits &= ~APP_KEY; Clear the bit - allow current
-
-
+    // 	_motor->key_bits |= APP_KEY; Set the bit; lock the motor from current
+    //	_motor->key_bits &= ~APP_KEY; Clear the bit - allow current
 }
